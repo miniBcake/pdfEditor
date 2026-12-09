@@ -1,0 +1,101 @@
+/** 창 · 대화상자 · 설정 저장 같은 운영체제 기능. */
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
+import { load } from "@tauri-apps/plugin-store";
+import { config, openableExtensions } from "../config";
+import { t } from "../i18n/ko";
+
+export type DropEvent =
+  | { type: "over"; x: number; y: number; count: number }
+  | { type: "drop"; x: number; y: number; paths: string[] }
+  | { type: "leave" };
+
+export interface Platform {
+  pickFiles(title: string, defaultPath?: string): Promise<string[]>;
+  pickSave(title: string, defaultPath: string): Promise<string | null>;
+  pickFolder(title: string, defaultPath?: string): Promise<string | null>;
+  confirmUnsaved(): Promise<"save" | "discard" | "cancel">;
+  confirm(text: string): Promise<boolean>;
+  error(text: string, detail?: string): Promise<void>;
+  getRecent(): Promise<string[]>;
+  setRecent(paths: string[]): Promise<void>;
+  setTitle(title: string): void;
+  /** 창 닫기 요청 (저장 확인을 거친다) */
+  close(): void;
+  /** handler 가 false 를 돌려주면 창을 닫지 않는다 */
+  onCloseRequested(handler: () => Promise<boolean>): void;
+  onFileDrop(cb: (e: DropEvent) => void): void;
+}
+
+const store = () => load(config.settingsFile, { autoSave: true, defaults: {} });
+
+const tauriPlatform: Platform = {
+  async pickFiles(title, defaultPath) {
+    const r = await open({
+      title,
+      defaultPath,
+      multiple: true,
+      filters: [
+        { name: t.dialog.openFilter, extensions: [...openableExtensions] },
+        { name: t.dialog.pdfFilter, extensions: [...config.pdfExtensions] },
+      ],
+    });
+    return r ?? [];
+  },
+  pickSave: (title, defaultPath) =>
+    save({ title, defaultPath, filters: [{ name: t.dialog.pdfFilter, extensions: [...config.pdfExtensions] }] }),
+  async pickFolder(title, defaultPath) {
+    return open({ title, defaultPath, directory: true });
+  },
+  async confirmUnsaved() {
+    const r = await message(t.dialog.unsaved, {
+      title: t.appName,
+      kind: "warning",
+      buttons: { yes: t.dialog.save, no: t.dialog.discard, cancel: t.dialog.cancel },
+    });
+    return r === t.dialog.save || r === "Yes" ? "save" : r === t.dialog.discard || r === "No" ? "discard" : "cancel";
+  },
+  confirm: (text) => ask(text, { title: t.appName, kind: "warning" }),
+  async error(text, detail) {
+    await message(detail ? `${text}\n\n${detail}` : text, { title: t.error.title, kind: "error" });
+  },
+  async getRecent() {
+    return ((await (await store()).get<string[]>("recent")) ?? []).slice(0, config.recentMax);
+  },
+  async setRecent(paths) {
+    await (await store()).set("recent", paths.slice(0, config.recentMax));
+  },
+  setTitle(title) {
+    void getCurrentWindow().setTitle(title);
+  },
+  close() {
+    void getCurrentWindow().close();
+  },
+  onCloseRequested(handler) {
+    const win = getCurrentWindow();
+    void win.onCloseRequested(async (e) => {
+      e.preventDefault();
+      if (await handler()) await win.destroy();
+    });
+  },
+  onFileDrop(cb) {
+    void getCurrentWebview().onDragDropEvent(({ payload }) => {
+      const dpr = window.devicePixelRatio || 1;
+      if (payload.type === "enter" || payload.type === "over") {
+        const count = payload.type === "enter" ? payload.paths.length : -1;
+        cb({ type: "over", x: payload.position.x / dpr, y: payload.position.y / dpr, count });
+      } else if (payload.type === "drop") {
+        cb({ type: "drop", x: payload.position.x / dpr, y: payload.position.y / dpr, paths: payload.paths });
+      } else {
+        cb({ type: "leave" });
+      }
+    });
+  },
+};
+
+export let platform: Platform = tauriPlatform;
+
+export function setPlatform(p: Platform) {
+  platform = p;
+}

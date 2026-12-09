@@ -1,0 +1,107 @@
+/* 디자인 토큰: 색 · 글꼴 · 간격 · 둥글기 · 그림자 · 움직임. 화면의 모든 값은 여기서만 정한다.
+   창 바깥 틀(툴바·사이드바)은 윈도우 11 Mica 가 비치도록 투명하게 두고,
+   페이지가 놓이는 바닥만 불투명한 판으로 얹는다. 강조색은 '선택'과 '저장 안 된 변경'에만 쓴다. */
+
+@font-face {
+  font-family: "Pretendard Variable";
+  src: url("../assets/fonts/PretendardVariable.woff2") format("woff2-variations");
+  font-weight: 45 920;
+  font-display: block;
+}
+
+:root {
+  color-scheme: light dark;
+
+  --font: "Pretendard Variable", "Malgun Gothic", system-ui, sans-serif;
+  --text-xs: 11.5px;
+  --text-sm: 12.5px;
+  --text-md: 13.5px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --weight-regular: 450;
+  --weight-medium: 560;
+  --weight-bold: 680;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  --bar-height: 48px;
+  --sidebar-width: 212px;
+  --control-height: 32px;
+  --icon-size: 18px;
+
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration: 200ms;
+
+  /* light */
+  --chrome: rgb(243 244 247 / 0.78);
+  --chrome-solid: #f3f4f7;
+  --canvas: #e6e8ec;
+  --surface: #ffffff;
+  --surface-raised: rgb(255 255 255 / 0.92);
+  --ink: #17191e;
+  --ink-muted: #5d636e;
+  --ink-faint: #8b919c;
+  --line: rgb(20 24 34 / 0.1);
+  --line-strong: rgb(20 24 34 / 0.18);
+  --hover: rgb(20 24 34 / 0.055);
+  --press: rgb(20 24 34 / 0.09);
+  --accent: #2058d2;
+  --accent-hover: #1a4cbb;
+  --accent-ink: #ffffff;
+  --accent-soft: rgb(32 88 210 / 0.12);
+  --danger: #c4321c;
+  --page-shadow: 0 1px 2px rgb(16 22 36 / 0.14), 0 4px 14px rgb(16 22 36 / 0.08);
+  --float-shadow: 0 1px 2px rgb(16 22 36 / 0.1), 0 8px 28px rgb(16 22 36 / 0.16);
+  --hit: rgb(255 196 0 / 0.38);
+  --hit-current: rgb(255 120 0 / 0.5);
+  --scrim: rgb(14 16 22 / 0.32);
+  --toast-bg: #24262b;
+  --toast-ink: #f2f3f5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chrome: rgb(32 33 37 / 0.72);
+    --chrome-solid: #202125;
+    --canvas: #2a2c31;
+    --surface: #2f3137;
+    --surface-raised: rgb(47 49 55 / 0.94);
+    --ink: #eceef1;
+    --ink-muted: #a3a8b1;
+    --ink-faint: #767b85;
+    --line: rgb(255 255 255 / 0.09);
+    --line-strong: rgb(255 255 255 / 0.16);
+    --hover: rgb(255 255 255 / 0.07);
+    --press: rgb(255 255 255 / 0.11);
+    --accent: #7aa5ff;
+    --accent-hover: #93b6ff;
+    --accent-ink: #0d1424;
+    --accent-soft: rgb(122 165 255 / 0.18);
+    --danger: #ff7a66;
+    --page-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 18px rgb(0 0 0 / 0.3);
+    --float-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 32px rgb(0 0 0 / 0.45);
+    --hit: rgb(255 204 0 / 0.34);
+    --hit-current: rgb(255 140 0 / 0.55);
+    --scrim: rgb(0 0 0 / 0.45);
+    --toast-bg: #eceef1;
+    --toast-ink: #17191e;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration: 0ms;
+  }
+}

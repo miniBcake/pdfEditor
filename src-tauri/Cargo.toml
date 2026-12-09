@@ -1,0 +1,38 @@
+[package]
+name = "pdf-editor"
+version = "1.0.0"
+description = "PDF 편집기"
+authors = ["kive"]
+edition = "2024"
+
+[lib]
+# The `_lib` suffix avoids a name clash between the lib and bin targets on Windows (cargo#8519).
+name = "pdf_editor_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2.9"
+tauri-plugin-store = "2.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# PDF 보기·편집: PDFium (pdfium.dll 은 resources 에 함께 넣는다)
+pdfium-render = "0.9.7"
+# 이미지 → PDF 페이지 (JPEG 는 다시 압축하지 않고 그대로 넣는다)
+image = { version = "0.25", default-features = false, features = ["png", "gif", "bmp", "tiff", "webp", "jpeg"] }
+# PNG 내보내기
+png = "0.18"
+# 암호 걸어 저장 (AES-256)
+lopdf = { version = "0.48", default-features = false }
+getrandom = "0.3"
+tokio = { version = "1", features = ["sync"] }
+thiserror = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true

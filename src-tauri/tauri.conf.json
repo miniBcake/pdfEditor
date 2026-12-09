@@ -1,0 +1,55 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PDF 편집기",
+  "mainBinaryName": "pdf-editor",
+  "version": "1.0.0",
+  "identifier": "com.kive.pdfeditor",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "PDF 편집기",
+        "width": 1320,
+        "height": 880,
+        "minWidth": 880,
+        "minHeight": 560,
+        "center": true,
+        "transparent": true,
+        "windowEffects": { "effects": ["mica"] }
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' http://page.localhost page: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "kive",
+    "copyright": "kive",
+    "category": "Productivity",
+    "shortDescription": "PDF 보기와 편집",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "resources": {
+      "resources/pdfium.dll": "pdfium.dll",
+      "resources/licenses/": "licenses/",
+      "certs/publisher.cer": "publisher.cer"
+    },
+    "windows": {
+      "signCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/sign.ps1 %1",
+      "nsis": {
+        "installMode": "perMachine",
+        "languages": ["Korean"],
+        "template": "nsis/installer.nsi",
+        "installerHooks": "nsis/hooks.nsh",
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  }
+}
