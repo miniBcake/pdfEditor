@@ -3,6 +3,7 @@ import {
   ArrowLeftToLine,
   ArrowRightToLine,
   ArrowUpToLine,
+  Copy,
   FileOutput,
   FilePlus2,
   FolderOpen,
@@ -468,8 +469,18 @@ export default function App() {
       e.preventDefault();
       l.run(cmd);
     };
+    // 브라우저 기본 메뉴는 막고, 페이지 글자를 고른 채 오른쪽 클릭하면 '복사' 만 띄운다
     const noMenu = (e: globalThis.MouseEvent) => {
-      if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+      if (e.target instanceof HTMLInputElement) return;
+      e.preventDefault();
+      const text = window.getSelection()?.toString() ?? "";
+      if (text && (e.target as HTMLElement).closest?.(".text-layer")) {
+        setMenu({
+          x: e.clientX,
+          y: e.clientY,
+          entries: [{ label: t.action.copy, icon: Copy, hint: "Ctrl+C", onSelect: () => void navigator.clipboard.writeText(text) }],
+        });
+      }
     };
     window.addEventListener("keydown", keydown);
     window.addEventListener("contextmenu", noMenu);

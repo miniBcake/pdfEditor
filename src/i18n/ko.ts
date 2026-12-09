@@ -26,6 +26,7 @@ export const ko = {
     moveDown: "한 칸 뒤로",
     moveBack: "맨 뒤로",
     find: "찾기",
+    copy: "복사",
     findNext: "다음",
     findPrev: "이전",
     close: "닫기",

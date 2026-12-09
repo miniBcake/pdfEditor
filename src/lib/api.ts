@@ -25,6 +25,12 @@ export interface Hit {
   rect: [number, number, number, number];
 }
 
+export interface TextRun {
+  text: string;
+  /** 원본 방향(편집기 회전 전) 페이지에 대한 비율 */
+  rect: [number, number, number, number];
+}
+
 export interface EngineError {
   kind: "needPassword" | "wrongPassword" | "invalid" | "empty" | "io" | "pdf" | "internal";
   detail?: string;
@@ -44,6 +50,7 @@ export interface Api {
   openFile(path: string, password?: string): Promise<Opened>;
   closeSources(srcs: number[]): Promise<void>;
   findText(pages: Page[], query: string): Promise<Hit[]>;
+  pageText(page: Page): Promise<TextRun[]>;
   savePdf(pages: Page[], path: string, password?: string): Promise<void>;
   exportPng(page: Page, dpi: number, path: string): Promise<void>;
   launchFiles(): Promise<string[]>;
@@ -56,6 +63,7 @@ const tauriApi: Api = {
   openFile: (path, password) => invoke("open_file", { path, password }),
   closeSources: (srcs) => invoke("close_sources", { srcs }),
   findText: (pages, query) => invoke("find_text", { pages: pages.map(key), query }),
+  pageText: (page) => invoke("page_text", { page: key(page) }),
   savePdf: (pages, path, password) => invoke("save_pdf", { pages: pages.map(key), path, password }),
   exportPng: (page, dpi, path) => invoke("export_png", { page: key(page), dpi, path }),
   launchFiles: () => invoke("launch_files"),

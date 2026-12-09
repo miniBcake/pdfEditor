@@ -81,6 +81,14 @@ pub struct Hit {
     pub rect: [f32; 4],
 }
 
+/// 한 줄 안에 이어진 글자 조각. 화면의 투명 글자층이 이걸로 선택 · 복사를 받는다.
+#[derive(Debug, Serialize)]
+pub struct TextRun {
+    pub text: String,
+    /// 편집기 회전 전(원본 방향) 페이지에 대한 비율 [x0, y0, x1, y1]. 회전은 화면이 글자층째 돌린다.
+    pub rect: [f32; 4],
+}
+
 type Job = Box<dyn for<'a> FnOnce(&mut Docs<'a>) + Send>;
 
 #[derive(Clone)]
@@ -232,23 +240,31 @@ impl<'a> Docs<'a> {
             return Ok(hits);
         }
         // 화면 좌표 변환은 원래 방향(rot=0)에서 하고, 편집기 회전은 비율 위에서 돌린다.
-        let cfg = PdfRenderConfig::new().scale_page_by_factor(1.0);
         for (row, k) in pages.iter().enumerate() {
             let page = self.page(*k)?;
-            let (w, h) = (page.width().value, page.height().value);
             let text = page.text()?;
             let search = text.search(query, &PdfSearchOptions::new())?;
             while let Some(found) = search.find_next() {
                 for seg in found.iter() {
-                    let b = seg.bounds();
-                    let (x0, y0) = page.points_to_pixels(b.left(), b.top(), &cfg)?;
-                    let (x1, y1) = page.points_to_pixels(b.right(), b.bottom(), &cfg)?;
-                    let r = [x0 as f32 / w, y0 as f32 / h, x1 as f32 / w, y1 as f32 / h];
-                    hits.push(Hit { row, rect: rotate_rect(normalize(r), k.rot) });
+                    hits.push(Hit { row, rect: rotate_rect(ratio_rect(&page, seg.bounds())?, k.rot) });
                 }
             }
         }
         Ok(hits)
+    }
+
+    /// 쪽의 글자 조각들 (편집기 회전과 무관하므로 rot 는 보지 않는다)
+    pub fn page_text(&self, k: PageKey) -> Result<Vec<TextRun>, Error> {
+        let page = self.page(k)?;
+        let text = page.text()?;
+        let mut runs = Vec::new();
+        for seg in text.segments().iter() {
+            let t = seg.text();
+            if !t.trim().is_empty() {
+                runs.push(TextRun { text: t, rect: ratio_rect(&page, seg.bounds())? });
+            }
+        }
+        Ok(runs)
     }
 
     /// pages 순서대로 새 PDF 를 만든다. 임시 파일에 다 쓴 뒤 바꿔치기하므로 실패해도 기존 파일은 그대로다.
@@ -291,6 +307,15 @@ impl<'a> Docs<'a> {
         fs::rename(&tmp, path)?;
         Ok(())
     }
+}
+
+/// PDF 좌표(pt, 왼쪽 아래가 0) 사각형 → 원본 방향 페이지에 대한 비율(왼쪽 위가 0)
+fn ratio_rect(page: &PdfPage, b: PdfRect) -> Result<[f32; 4], Error> {
+    let cfg = PdfRenderConfig::new().scale_page_by_factor(1.0);
+    let (w, h) = (page.width().value, page.height().value);
+    let (x0, y0) = page.points_to_pixels(b.left(), b.top(), &cfg)?;
+    let (x1, y1) = page.points_to_pixels(b.right(), b.bottom(), &cfg)?;
+    Ok(normalize([x0 as f32 / w, y0 as f32 / h, x1 as f32 / w, y1 as f32 / h]))
 }
 
 fn normalize([x0, y0, x1, y1]: [f32; 4]) -> [f32; 4] {
@@ -473,6 +498,14 @@ mod tests {
         let hits = e.run_blocking(move |d| d.find(&[PageKey { rot: 90, ..k }], "world")).unwrap();
         let [x0, _, _, y1] = hits[0].rect;
         assert!(x0 > 0.8 && y1 < 0.7, "{:?}", hits[0].rect);
+
+        // 글자 조각: 찾기와 같은 자리, 편집기 회전과 무관
+        let runs = e.run_blocking(move |d| d.page_text(PageKey { rot: 90, ..k })).unwrap();
+        let hello = runs.iter().find(|r| r.text.contains("Hello")).expect("Hello 조각");
+        let [x0, y0, x1, y1] = hello.rect;
+        assert!(0.05 < x0 && x0 < x1 && x1 < 0.8 && 0.05 < y0 && y0 < y1 && y1 < 0.2, "{hello:?}");
+        let runs = e.run_blocking(move |d| d.page_text(PageKey { src: ob.src, index: 0, rot: 0 })).unwrap();
+        assert!(runs.iter().any(|r| r.text.contains("landscape")), "원본에 /Rotate 가 있어도 읽힌다");
 
         // 저장: 순서 바꾸고, 하나 빼고, 다른 파일 끼우고, 회전
         let out = dir.join("out.pdf");

@@ -56,6 +56,11 @@ export const mockApi: Api = {
         : [],
     );
   },
+  async pageText(p) {
+    // svgPage 의 제목 글자 자리 (x=60, 기준선 y=110, 44pt)
+    const text = `${docs.get(p.src)?.name[0].toUpperCase()} ${p.index + 1}`;
+    return [{ text, rect: [60 / p.w, 78 / p.h, (60 + text.length * 26) / p.w, 112 / p.h] }];
+  },
   async savePdf() {
     await new Promise((r) => setTimeout(r, 300));
   },

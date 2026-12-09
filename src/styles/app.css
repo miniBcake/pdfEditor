@@ -385,6 +385,32 @@ p {
   filter: blur(0.4px);
 }
 
+/* 투명 글자층: 보이지 않지만 끌어서 선택 · 복사된다 (TextLayer.tsx 의 FONT 와 글꼴이 같아야 함) */
+.text-layer {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  color: transparent;
+  line-height: 1;
+  white-space: pre;
+  user-select: text;
+  cursor: text;
+}
+
+.text-layer span {
+  position: absolute;
+  font-family: sans-serif;
+  transform-origin: 0 0;
+}
+
+.text-layer ::selection {
+  background: var(--text-selection);
+}
+
+.text-layer br::selection {
+  background: transparent;
+}
+
 .hit {
   position: absolute;
   background: var(--hit);

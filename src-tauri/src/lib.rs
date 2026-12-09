@@ -2,7 +2,7 @@ mod engine;
 
 use std::path::PathBuf;
 
-use engine::{Engine, Error, Hit, Opened, PageKey};
+use engine::{Engine, Error, Hit, Opened, PageKey, TextRun};
 use tauri::http::{Response, StatusCode, header};
 use tauri::{Manager, State};
 
@@ -19,6 +19,11 @@ async fn close_sources(engine: State<'_, Engine>, srcs: Vec<u64>) -> Result<(), 
 #[tauri::command]
 async fn find_text(engine: State<'_, Engine>, pages: Vec<PageKey>, query: String) -> Result<Vec<Hit>, Error> {
     engine.run(move |d| d.find(&pages, &query)).await
+}
+
+#[tauri::command]
+async fn page_text(engine: State<'_, Engine>, page: PageKey) -> Result<Vec<TextRun>, Error> {
+    engine.run(move |d| d.page_text(page)).await
 }
 
 #[tauri::command]
@@ -89,6 +94,7 @@ pub fn run() {
             open_file,
             close_sources,
             find_text,
+            page_text,
             save_pdf,
             export_png,
             paths_exist,

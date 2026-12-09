@@ -2,6 +2,7 @@
 import { type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { config } from "../config";
 import { api, displaySize, type Hit, type Page } from "../lib/api";
+import { TextLayer } from "./TextLayer";
 import { thumbUrl } from "./Thumbnails";
 
 export type ZoomMode = "auto" | "width" | "page" | number;
@@ -209,6 +210,7 @@ export function Viewer({ ref, pages, zoom, hits, hitIndex, onZoom, onEffectiveZo
             style={{ left: `${x0 * 100}%`, top: `${y0 * 100}%`, width: `${(x1 - x0) * 100}%`, height: `${(y1 - y0) * 100}%` }}
           />
         ))}
+        <TextLayer page={p} width={p.w * layout.px} height={p.h * layout.px} />
       </div>,
     );
   }

@@ -1,12 +1,12 @@
 # PDF 편집기
 
 사내용 윈도우 PDF 편집기. 보기 · 합치기 · 나누기 · 삭제 · 순서 바꾸기 · 회전 · 추출 · 찾기 · 인쇄 · PNG 내보내기 · 암호 걸어 저장.
-이미지(JPG, PNG 등)는 한 장씩 A4 페이지로 들어옵니다.
+이미지(JPG, PNG 등)는 한 장씩 A4 페이지로 들어옵니다. 페이지의 글자는 끌어서 선택하고 Ctrl+C 로 복사합니다 (스캔한 PDF 는 글자가 없어 안 됨).
 
 ## 배포
 
 설치 파일 하나만 나눠 주면 됩니다. 버전마다 GitHub Releases 에 `pdf-editor_<버전>_x64-setup.exe` 로 올려 둡니다.
-(`npx tauri build` 결과는 `src-tauri/target/release/bundle/nsis/` 에 한글 이름으로 생기므로 영문 이름으로 바꿔 올립니다.)
+`npm run release` 가 빌드하고 `src-tauri/target/release/bundle/nsis/` 에 이 이름으로 만들어 줍니다.
 
 - 설치 위치: `%ProgramFiles%\kive\pdf-editor`, 시작 메뉴 등록, 설정 → 앱에서 제거
 - 설치할 때 kive 공개 인증서를 신뢰 목록에 넣고, 제거할 때 뺍니다 (`src-tauri/nsis/hooks.nsh`)
@@ -32,7 +32,7 @@ npm test                 # 화면 쪽 로직
 cd src-tauri && cargo test   # 엔진
 npx tauri dev            # 실제 창
 npx vite                 # 브라우저에서 화면만 (http://localhost:1420/?doc)
-npx tauri build          # 서명된 설치 파일
+npm run release          # 서명된 설치 파일 (pdf-editor_<버전>_x64-setup.exe)
 ```
 
 필요한 것: Node, Rust(stable-msvc), VS Build Tools(C++).
