@@ -83,6 +83,12 @@ export const mockApi: Api = {
     await new Promise((r) => setTimeout(r, 300));
   },
   async exportPng() {},
+  async version() {
+    return "개발";
+  },
+  async openLink(kind) {
+    window.alert(`열기: ${kind}`);
+  },
   async launchFiles() {
     return new URLSearchParams(location.search).has("doc") ? ["예시\\a-report.pdf"] : [];
   },

@@ -1,4 +1,5 @@
 /** Rust 쪽 명령과 페이지 그림 주소. 브라우저에서 화면만 볼 때(개발용)는 dev/mock 으로 바꿔 끼운다. */
+import { getVersion } from "@tauri-apps/api/app";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 
 export type Rot = 0 | 90 | 180 | 270;
@@ -63,6 +64,9 @@ export interface Api {
   outline(src: number): Promise<Bookmark[]>;
   savePdf(pages: Page[], outline: Bookmark[], path: string, password?: string): Promise<void>;
   exportPng(page: Page, dpi: number, path: string): Promise<void>;
+  version(): Promise<string>;
+  /** 정보 창: 설치 폴더의 licenses 폴더 또는 GitHub 저장소 */
+  openLink(kind: "licenses" | "github"): Promise<void>;
   launchFiles(): Promise<string[]>;
   pathsExist(paths: string[]): Promise<boolean[]>;
   /** scale = 1pt 당 실제 픽셀 */
@@ -77,6 +81,8 @@ const tauriApi: Api = {
   outline: (src) => invoke("outline", { src }),
   savePdf: (pages, outline, path, password) => invoke("save_pdf", { pages: pages.map(key), outline, path, password }),
   exportPng: (page, dpi, path) => invoke("export_png", { page: key(page), dpi, path }),
+  version: () => getVersion(),
+  openLink: (kind) => invoke("open_link", { kind }),
   launchFiles: () => invoke("launch_files"),
   pathsExist: (paths) => invoke("paths_exist", { paths }),
   // convertFileSrc 는 경로 전체를 인코딩해 '/' 가 '%2F' 가 되므로 앞부분(http://page.localhost/)만 빌려 쓴다

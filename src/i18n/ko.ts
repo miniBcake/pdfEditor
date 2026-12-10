@@ -40,6 +40,7 @@ export const ko = {
     prevPage: "이전 페이지",
     nextPage: "다음 페이지",
     quit: "끝내기",
+    about: "프로그램 정보",
   },
 
   tooltip: {
@@ -162,6 +163,21 @@ export const ko = {
     png: (n: number) => `PNG ${n}장을 저장했습니다`,
     cannotDeleteAll: "모든 페이지를 지울 수는 없습니다. 한 쪽 이상 남겨 두세요",
     printing: (n: number) => `${n}쪽을 인쇄 준비 중입니다`,
+  },
+
+  about: {
+    name: "PDF 편집기",
+    version: (v: string) => `버전 ${v}`,
+    maker: "만든 이",
+    makerName: "kive",
+    tools: "개발 도구",
+    toolsValue: "Anthropic Claude (Claude Code)",
+    tech: "사용 기술",
+    techValue: "Rust · Tauri 2 · React · TypeScript · PDFium",
+    licenses: "오픈 소스 라이선스",
+    github: "GitHub",
+    close: "닫기",
+    openFailed: "열지 못했습니다",
   },
 
   error: {

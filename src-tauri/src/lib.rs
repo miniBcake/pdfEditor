@@ -53,6 +53,19 @@ fn paths_exist(paths: Vec<PathBuf>) -> Vec<bool> {
     paths.iter().map(|p| p.exists()).collect()
 }
 
+/// 정보 창의 버튼: 설치 폴더의 licenses 폴더나 GitHub 저장소를 연다. 웹뷰가 아무 경로나 열지 못하게 두 곳만 받는다.
+#[tauri::command]
+fn open_link(app: tauri::AppHandle, kind: String) -> Result<(), Error> {
+    let target: std::ffi::OsString = match kind.as_str() {
+        "licenses" => app.path().resource_dir().map_err(|e| Error::Io(e.to_string()))?.join("licenses").into(),
+        "github" => "https://github.com/miniBcake/pdfEditor".into(),
+        _ => return Err(Error::Io(format!("unknown link: {kind}"))),
+    };
+    // 탐색기는 폴더는 탐색기로, 주소는 기본 브라우저로 연다
+    std::process::Command::new("explorer").arg(target).spawn()?;
+    Ok(())
+}
+
 /// 연결 프로그램으로 열었을 때 넘어온 파일들.
 #[tauri::command]
 fn launch_files() -> Vec<String> {
@@ -105,7 +118,8 @@ pub fn run() {
             save_pdf,
             export_png,
             paths_exist,
-            launch_files
+            launch_files,
+            open_link
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

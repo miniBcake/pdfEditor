@@ -1,7 +1,9 @@
 /** 비어 있을 때 화면, 분할 · 암호 패널, 열기 암호 입력. */
-import { FileDown, FolderOpen, Lock } from "lucide-react";
+import { ExternalLink, FileDown, FolderOpen, Lock, Scale } from "lucide-react";
+import appIcon from "../../app-icon.svg";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/ko";
+import { api } from "../lib/api";
 import { chunk, parseRanges } from "../lib/ranges";
 import { platform } from "../lib/platform";
 import { Sheet } from "./ui";
@@ -184,6 +186,52 @@ export function PasswordSaveSheet({ onSave, onClose }: { onSave: (pw: string) =>
           </button>
         </div>
       </form>
+    </Sheet>
+  );
+}
+
+/** 프로그램 정보: 이름 · 버전 · 만든 이 · 개발 도구 · 사용 기술, 라이선스 폴더와 GitHub 열기 */
+export function AboutSheet({ onClose }: { onClose: () => void }) {
+  const a = t.about;
+  const [version, setVersion] = useState("");
+  useEffect(() => {
+    void api.version().then(setVersion, () => {});
+  }, []);
+  const open = (kind: "licenses" | "github") => api.openLink(kind).catch((e) => platform.error(a.openFailed, String(e?.detail ?? e)));
+  return (
+    <Sheet title={t.action.about} onClose={onClose}>
+      <div className="form">
+        <div className="about-head">
+          <img className="about-icon" src={appIcon} alt="" />
+          <div>
+            <p className="about-name">{a.name}</p>
+            {version && <p className="form-note">{a.version(version)}</p>}
+          </div>
+        </div>
+        <dl className="about-facts">
+          <dt>{a.maker}</dt>
+          <dd>{a.makerName}</dd>
+          <dt>{a.tools}</dt>
+          <dd>{a.toolsValue}</dd>
+          <dt>{a.tech}</dt>
+          <dd>{a.techValue}</dd>
+        </dl>
+        <div className="about-links">
+          <button type="button" className="button" onClick={() => void open("licenses")}>
+            <Scale className="icon" strokeWidth={1.75} aria-hidden />
+            {a.licenses}
+          </button>
+          <button type="button" className="button" onClick={() => void open("github")}>
+            <ExternalLink className="icon" strokeWidth={1.75} aria-hidden />
+            {a.github}
+          </button>
+        </div>
+        <div className="form-actions">
+          <button type="button" className="button button-primary" onClick={onClose} autoFocus>
+            {a.close}
+          </button>
+        </div>
+      </div>
     </Sheet>
   );
 }

@@ -9,6 +9,7 @@ import {
   FilePlus2,
   FolderOpen,
   ImageDown,
+  Info,
   LayoutGrid,
   Lock,
   LogOut,
@@ -28,7 +29,7 @@ import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react
 import { CommandBar } from "./components/CommandBar";
 import { FindBar, Toast, ZoomBar } from "./components/Overlays";
 import { Outline, type OutlineHandle } from "./components/Outline";
-import { EmptyState, PasswordPrompt, PasswordSaveSheet, SplitSheet, type SplitPlan } from "./components/Panels";
+import { AboutSheet, EmptyState, PasswordPrompt, PasswordSaveSheet, SplitSheet, type SplitPlan } from "./components/Panels";
 import { PrintView } from "./components/PrintView";
 import { forgetText } from "./components/TextLayer";
 import { Thumbnails } from "./components/Thumbnails";
@@ -70,7 +71,7 @@ export default function App() {
   const [effectiveZoom, setEffectiveZoom] = useState(1);
   const [organizing, setOrganizing] = useState(false);
   const [find, setFind] = useState<FindState>(noFind);
-  const [sheet, setSheet] = useState<"split" | "password" | null>(null);
+  const [sheet, setSheet] = useState<"split" | "password" | "about" | null>(null);
   const [side, setSide] = useState<"pages" | "outline">("pages");
   const [prompt, setPrompt] = useState<{ name: string; wrong: boolean; resolve: (pw: string | null) => void } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -394,6 +395,7 @@ export default function App() {
       item("fitPage", a.fitPage),
       item("actualSize", a.actualSize),
       "-",
+      { label: a.about, icon: Info, onSelect: () => setSheet("about") },
       { label: a.quit, icon: LogOut, onSelect: () => platform.close() },
     ];
   };
@@ -631,6 +633,7 @@ export default function App() {
             <SplitSheet total={pages.length} folder={file.folder} prefix={file.name} onRun={(p) => void runSplit(p)} onClose={() => setSheet(null)} />
           )}
           {sheet === "password" && <PasswordSaveSheet onSave={(pw) => void savePassword(pw)} onClose={() => setSheet(null)} />}
+          {sheet === "about" && <AboutSheet onClose={() => setSheet(null)} />}
         </main>
       </div>
       {prompt && <PasswordPrompt name={prompt.name} wrong={prompt.wrong} onDone={prompt.resolve} />}
