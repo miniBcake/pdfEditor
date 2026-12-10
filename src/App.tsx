@@ -3,6 +3,7 @@ import {
   ArrowLeftToLine,
   ArrowRightToLine,
   ArrowUpToLine,
+  BookmarkPlus,
   Copy,
   FileOutput,
   FilePlus2,
@@ -26,6 +27,7 @@ import {
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { CommandBar } from "./components/CommandBar";
 import { FindBar, Toast, ZoomBar } from "./components/Overlays";
+import { Outline, type OutlineHandle } from "./components/Outline";
 import { EmptyState, PasswordPrompt, PasswordSaveSheet, SplitSheet, type SplitPlan } from "./components/Panels";
 import { PrintView } from "./components/PrintView";
 import { forgetText } from "./components/TextLayer";
@@ -38,6 +40,7 @@ import { api, type Hit, isEngineError, type Page } from "./lib/api";
 import { platform } from "./lib/platform";
 import { type Command, commandFor, shortcuts } from "./shortcuts";
 import * as H from "./state/history";
+import * as O from "./state/outline";
 
 const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
 const stem = (p: string) => baseName(p).replace(/\.[^.]+$/, "");
@@ -68,6 +71,7 @@ export default function App() {
   const [organizing, setOrganizing] = useState(false);
   const [find, setFind] = useState<FindState>(noFind);
   const [sheet, setSheet] = useState<"split" | "password" | null>(null);
+  const [side, setSide] = useState<"pages" | "outline">("pages");
   const [prompt, setPrompt] = useState<{ name: string; wrong: boolean; resolve: (pw: string | null) => void } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ row: number | null; text: string | null } | null>(null);
@@ -76,6 +80,7 @@ export default function App() {
   const [printing, setPrinting] = useState<Page[] | null>(null);
 
   const viewer = useRef<ViewerHandle>(null);
+  const outlineBox = useRef<OutlineHandle>(null);
   const sources = useRef(new Set<number>());
   const anchorRow = useRef<number | null>(null);
   const toastTimer = useRef(0);
@@ -93,8 +98,8 @@ export default function App() {
   }, []);
 
   // ── 편집 적용 ──
-  const apply = (next: Page[], opts: { select?: string[]; goto?: number } = {}) => {
-    setDoc((d) => H.commit(d, next));
+  const apply = (next: Page[], opts: { select?: string[]; goto?: number; outline?: O.Mark[] } = {}) => {
+    setDoc((d) => H.commit(d, next, opts.outline));
     setSelected(new Set(opts.select ?? []));
     setFind((f) => ({ ...f, hits: [], index: -1, query: "" }));
     if (opts.goto !== undefined) pending.current = opts.goto;
@@ -117,13 +122,16 @@ export default function App() {
   const askPassword = (name: string, wrong: boolean) =>
     new Promise<string | null>((resolve) => setPrompt({ name, wrong, resolve }));
 
-  const loadFile = async (path: string): Promise<Page[] | null> => {
+  const loadFile = async (path: string): Promise<{ pages: Page[]; outline: O.Mark[] } | null> => {
     let password: string | undefined;
     for (;;) {
       try {
         const o = await api.openFile(path, password);
         sources.current.add(o.src);
-        return o.sizes.map(([w, h], index) => ({ id: `${o.src}:${index}`, src: o.src, index, rot: 0, w, h }));
+        // 목차를 못 읽어도 문서는 연다
+        const outline = await api.outline(o.src).then((b) => O.fromFile(o.src, b), () => []);
+        const pages = o.sizes.map(([w, h], index) => ({ id: `${o.src}:${index}`, src: o.src, index, rot: 0 as const, w, h }));
+        return { pages, outline };
       } catch (e) {
         if (isEngineError(e) && (e.kind === "needPassword" || e.kind === "wrongPassword")) {
           const pw = await askPassword(baseName(path), e.kind === "wrongPassword");
@@ -148,7 +156,7 @@ export default function App() {
 
   const write = async (list: Page[], path: string, password?: string) => {
     try {
-      await api.savePdf(list, path, password);
+      await api.savePdf(list, O.forSave(doc.outline, list), path, password);
       return true;
     } catch (e) {
       await platform.error(t.error.save(baseName(path)), errorText(e));
@@ -188,13 +196,14 @@ export default function App() {
     if (!paths.length) return;
     const replace = opts.replace || !hasDoc;
     if (replace && !(await maybeSave())) return;
-    const loaded: { path: string; pages: Page[] }[] = [];
+    const loaded: { path: string; pages: Page[]; outline: O.Mark[] }[] = [];
     for (const path of paths) {
-      const list = await loadFile(path);
-      if (list) loaded.push({ path, pages: list });
+      const file = await loadFile(path);
+      if (file) loaded.push({ path, ...file });
     }
     if (!loaded.length) return;
     const added = loaded.flatMap((l) => l.pages);
+    const addedOutline = loaded.flatMap((l) => l.outline);
     void addRecent(loaded.map((l) => l.path).filter(isPdf));
     if (replace) {
       const keep = new Set(added.map((p) => p.src));
@@ -207,7 +216,7 @@ export default function App() {
       const first = loaded[0].path;
       // 이미지로 시작했거나 여러 파일을 합쳤으면 저장할 때 이름을 묻는다
       setFile({ path: isPdf(first) && loaded.length === 1 ? first : null, name: stem(first), folder: dirName(first) });
-      setDoc(H.load(added, loaded.length > 1 || !isPdf(first)));
+      setDoc(H.load(added, addedOutline, loaded.length > 1 || !isPdf(first)));
       setSelected(new Set());
       setFind(noFind);
       setOrganizing(false);
@@ -216,7 +225,8 @@ export default function App() {
       pending.current = 0;
     } else {
       const at = opts.at ?? pages.length;
-      apply(H.insert(pages, at, added), { select: added.map((p) => p.id), goto: at });
+      // 끼운 파일의 목차는 목차 맨 끝에 붙인다
+      apply(H.insert(pages, at, added), { select: added.map((p) => p.id), goto: at, outline: [...doc.outline, ...addedOutline] });
       notify(t.toast.added(added.length));
     }
   };
@@ -536,10 +546,20 @@ export default function App() {
       />
       <div className="workspace">
         {hasDoc && !organizing && (
-          <aside className="sidebar" aria-label={t.sidebar.title}>
+          <aside className="sidebar" aria-label={side === "pages" ? t.sidebar.title : t.sidebar.outline}>
             <header className="sidebar-head">
-              <span className="sidebar-title">{t.sidebar.title}</span>
-              {selected.size ? (
+              <div className="sidebar-tabs" role="tablist">
+                {(["pages", "outline"] as const).map((s) => (
+                  <button key={s} type="button" role="tab" aria-selected={side === s} className="sidebar-tab" onClick={() => setSide(s)}>
+                    {s === "pages" ? t.sidebar.title : t.sidebar.outline}
+                  </button>
+                ))}
+              </div>
+              {side === "outline" ? (
+                <button type="button" className="sidebar-add" onClick={() => outlineBox.current?.add()} title={t.outline.add} aria-label={t.outline.add}>
+                  <BookmarkPlus className="icon" strokeWidth={1.75} aria-hidden />
+                </button>
+              ) : selected.size ? (
                 <button type="button" className="chip" onClick={() => setSelected(new Set())} title={t.action.clearSelection}>
                   {t.sidebar.selected(selected.size)}
                   <X className="icon" strokeWidth={2} aria-hidden />
@@ -548,7 +568,19 @@ export default function App() {
                 <span className="sidebar-count">{t.sidebar.count(pages.length)}</span>
               )}
             </header>
-            <Thumbnails {...thumbProps} box={config.thumbSize} layout="list" />
+            {side === "pages" ? (
+              <Thumbnails {...thumbProps} box={config.thumbSize} layout="list" />
+            ) : (
+              <Outline
+                ref={outlineBox}
+                outline={doc.outline}
+                pages={pages}
+                current={current}
+                onChange={(next) => setDoc((d) => H.commit(d, d.pages, next))}
+                onGoto={goto}
+                onMenu={(x, y, entries) => setMenu({ x, y, entries })}
+              />
+            )}
           </aside>
         )}
         <main className="canvas">

@@ -33,6 +33,13 @@ export interface TextRun {
   vertical: boolean;
 }
 
+/** 목차 한 항목. 읽을 때 index 는 원본 쪽 번호, 저장할 때는 새 파일의 쪽 번호(0부터) */
+export interface Bookmark {
+  title: string;
+  index: number | null;
+  children: Bookmark[];
+}
+
 export interface EngineError {
   kind: "needPassword" | "wrongPassword" | "invalid" | "empty" | "io" | "pdf" | "internal";
   detail?: string;
@@ -53,7 +60,8 @@ export interface Api {
   closeSources(srcs: number[]): Promise<void>;
   findText(pages: Page[], query: string): Promise<Hit[]>;
   pageText(page: Page): Promise<TextRun[]>;
-  savePdf(pages: Page[], path: string, password?: string): Promise<void>;
+  outline(src: number): Promise<Bookmark[]>;
+  savePdf(pages: Page[], outline: Bookmark[], path: string, password?: string): Promise<void>;
   exportPng(page: Page, dpi: number, path: string): Promise<void>;
   launchFiles(): Promise<string[]>;
   pathsExist(paths: string[]): Promise<boolean[]>;
@@ -66,7 +74,8 @@ const tauriApi: Api = {
   closeSources: (srcs) => invoke("close_sources", { srcs }),
   findText: (pages, query) => invoke("find_text", { pages: pages.map(key), query }),
   pageText: (page) => invoke("page_text", { page: key(page) }),
-  savePdf: (pages, path, password) => invoke("save_pdf", { pages: pages.map(key), path, password }),
+  outline: (src) => invoke("outline", { src }),
+  savePdf: (pages, outline, path, password) => invoke("save_pdf", { pages: pages.map(key), outline, path, password }),
   exportPng: (page, dpi, path) => invoke("export_png", { page: key(page), dpi, path }),
   launchFiles: () => invoke("launch_files"),
   pathsExist: (paths) => invoke("paths_exist", { paths }),

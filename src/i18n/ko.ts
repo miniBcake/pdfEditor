@@ -58,8 +58,23 @@ export const ko = {
 
   sidebar: {
     title: "페이지",
+    outline: "목차",
     count: (n: number) => `${n}쪽`,
     selected: (n: number) => `${n}쪽 선택`,
+  },
+
+  outline: {
+    add: "지금 보는 쪽을 목차에 추가",
+    addChild: "하위 항목 추가",
+    retarget: "지금 보는 쪽으로 바꾸기",
+    rename: "이름 바꾸기",
+    indent: "들여쓰기",
+    outdent: "내어쓰기",
+    remove: "목차에서 삭제",
+    newTitle: (n: number) => `${n}쪽`,
+    gone: "지운 쪽",
+    empty: "목차가 없습니다",
+    emptyHint: "지금 보는 쪽을 넣으려면 위의 + 를 누르세요",
   },
 
   empty: {

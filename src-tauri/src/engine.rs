@@ -91,6 +91,14 @@ pub struct TextRun {
     pub vertical: bool,
 }
 
+/// 목차 한 항목. 읽을 때 index 는 원본 쪽 번호, 저장할 때는 새 파일의 쪽 번호(0부터). 가리키는 쪽이 없으면 None.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bookmark {
+    pub title: String,
+    pub index: Option<u32>,
+    pub children: Vec<Bookmark>,
+}
+
 type Job = Box<dyn for<'a> FnOnce(&mut Docs<'a>) + Send>;
 
 #[derive(Clone)]
@@ -280,8 +288,14 @@ impl<'a> Docs<'a> {
         lines.into_iter().map(|(t, b, vertical)| Ok(TextRun { text: t.trim().to_string(), rect: ratio_rect(&page, b)?, vertical })).collect()
     }
 
+    /// 문서에 들어 있는 목차(책갈피)
+    pub fn outline(&self, src: u64) -> Result<Vec<Bookmark>, Error> {
+        let mut budget = 10_000;
+        Ok(read_bookmarks(self.doc(src)?.bookmarks().root(), 0, &mut budget))
+    }
+
     /// pages 순서대로 새 PDF 를 만든다. 임시 파일에 다 쓴 뒤 바꿔치기하므로 실패해도 기존 파일은 그대로다.
-    pub fn save(&self, pages: &[PageKey], path: &Path, password: Option<&str>) -> Result<(), Error> {
+    pub fn save(&self, pages: &[PageKey], outline: &[Bookmark], path: &Path, password: Option<&str>) -> Result<(), Error> {
         let mut out = self.pdfium.create_new_pdf()?;
         for (i, k) in pages.iter().enumerate() {
             let at = i as PdfPageIndex;
@@ -293,6 +307,9 @@ impl<'a> Docs<'a> {
             }
         }
         let mut bytes = out.save_to_bytes()?;
+        if !outline.is_empty() {
+            bytes = write_outline(&bytes, outline)?;
+        }
         if let Some(pw) = password.filter(|p| !p.is_empty()) {
             bytes = encrypt(&bytes, pw)?;
         }
@@ -399,6 +416,73 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
         let _ = fs::remove_file(&tmp);
     })?;
     Ok(())
+}
+
+/// 형제들을 차례로 읽는다. 고리처럼 망가진 목차에 갇히지 않게 깊이와 전체 개수를 막는다.
+fn read_bookmarks(first: Option<PdfBookmark>, depth: usize, budget: &mut usize) -> Vec<Bookmark> {
+    let mut out = Vec::new();
+    let mut cur = first;
+    while let Some(b) = cur {
+        if depth > 32 || *budget == 0 {
+            break;
+        }
+        *budget -= 1;
+        // 대상은 책갈피에 바로 있거나, '이 문서 안으로 이동' 동작에 들어 있다
+        let index = match b.destination() {
+            Some(d) => d.page_index().ok(),
+            None => b.action().and_then(|a| a.as_local_destination_action().and_then(|l| l.destination().ok()?.page_index().ok())),
+        };
+        out.push(Bookmark {
+            title: b.title().unwrap_or_default(),
+            index: index.and_then(|i| u32::try_from(i).ok()),
+            children: read_bookmarks(b.first_child(), depth + 1, budget),
+        });
+        cur = b.next_sibling();
+    }
+    out
+}
+
+/// PDFium 은 목차를 만들지 못하므로 저장한 바이트를 lopdf 로 다시 열어 /Outlines 를 붙인다.
+fn write_outline(bytes: &[u8], outline: &[Bookmark]) -> Result<Vec<u8>, Error> {
+    let mut doc = lopdf::Document::load_mem(bytes)?;
+    let pages: Vec<lopdf::ObjectId> = doc.get_pages().into_values().collect();
+    let root = doc.new_object_id();
+    let (first, last) = write_bookmarks(&mut doc, outline, root, &pages).ok_or(Error::Internal)?;
+    doc.objects.insert(
+        root,
+        lopdf::dictionary! { "Type" => "Outlines", "First" => first, "Last" => last, "Count" => outline.len() as i64 }.into(),
+    );
+    let catalog = doc.trailer.get(b"Root")?.as_reference()?;
+    doc.get_object_mut(catalog)?.as_dict_mut()?.set("Outlines", root);
+    let mut out = Vec::new();
+    doc.save_to(&mut out)?;
+    Ok(out)
+}
+
+/// 한 단계의 항목들을 쓰고 (첫째, 마지막) 번호를 돌려준다. 하위 항목은 접힌 채로 둔다 (Count 음수).
+fn write_bookmarks(doc: &mut lopdf::Document, items: &[Bookmark], parent: lopdf::ObjectId, pages: &[lopdf::ObjectId]) -> Option<(lopdf::ObjectId, lopdf::ObjectId)> {
+    let ids: Vec<lopdf::ObjectId> = items.iter().map(|_| doc.new_object_id()).collect();
+    for (i, item) in items.iter().enumerate() {
+        // 한글 제목: UTF-16BE + BOM
+        let title = [0xFE, 0xFF].into_iter().chain(item.title.encode_utf16().flat_map(u16::to_be_bytes)).collect();
+        let mut d = lopdf::dictionary! { "Title" => lopdf::Object::String(title, lopdf::StringFormat::Hexadecimal), "Parent" => parent };
+        if i > 0 {
+            d.set("Prev", ids[i - 1]);
+        }
+        if let Some(next) = ids.get(i + 1) {
+            d.set("Next", *next);
+        }
+        if let Some(page) = item.index.and_then(|x| pages.get(x as usize)) {
+            d.set("Dest", vec![lopdf::Object::Reference(*page), "Fit".into()]);
+        }
+        if let Some((first, last)) = write_bookmarks(doc, &item.children, ids[i], pages) {
+            d.set("First", first);
+            d.set("Last", last);
+            d.set("Count", -(item.children.len() as i64));
+        }
+        doc.objects.insert(ids[i], d.into());
+    }
+    Some((*ids.first()?, *ids.last()?))
 }
 
 /// 열기 암호 = 소유자 암호, AES-256 (PDF 2.0 방식).
@@ -579,7 +663,7 @@ mod tests {
             PageKey { src: ob.src, index: 0, rot: 90 },
             PageKey { src: oa.src, index: 0, rot: 270 },
         ];
-        e.run_blocking({ let (o, p) = (order.clone(), out.clone()); move |d| d.save(&o, &p, None) }).unwrap();
+        e.run_blocking({ let (o, p) = (order.clone(), out.clone()); move |d| d.save(&o, &[], &p, None) }).unwrap();
         let saved = lopdf::Document::load(&out).unwrap();
         let rotates: Vec<i64> = saved
             .get_pages()
@@ -592,16 +676,52 @@ mod tests {
         assert_eq!(e.run_blocking(move |d| d.find(&[first], "three")).unwrap().len(), 1);
 
         // 자기 자신에 덮어쓰기 (원본은 메모리에 있으므로 안전)
-        e.run_blocking({ let p = a.clone(); move |d| d.save(&[PageKey { src: oa.src, index: 1, rot: 0 }], &p, None) }).unwrap();
+        e.run_blocking({ let p = a.clone(); move |d| d.save(&[PageKey { src: oa.src, index: 1, rot: 0 }], &[], &p, None) }).unwrap();
         assert_eq!(lopdf::Document::load(&a).unwrap().get_pages().len(), 1);
 
         // 실패하면 기존 파일이 그대로: 없는 폴더에 저장
         let bad = dir.join("no-such-dir").join("x.pdf");
-        assert!(e.run_blocking(move |d| d.save(&order, &bad, None)).is_err());
+        assert!(e.run_blocking(move |d| d.save(&order, &[], &bad, None)).is_err());
         assert!(!dir.join("out.pdf.tmp").exists());
         fs::remove_dir_all(dir).ok();
     }
 
+
+    #[test]
+    fn outline_read_and_save() {
+        let e = engine();
+        let dir = tmpdir("outline");
+        let a = text_pdf(&dir, "a.pdf", &["one", "two", "three"], 0);
+        let o = e.run_blocking({ let a = a.clone(); move |d| d.open(&a, None) }).unwrap();
+        assert!(e.run_blocking(move |d| d.outline(o.src)).unwrap().is_empty(), "목차 없는 파일");
+
+        // 한글 제목, 하위 항목, 대상 없는 묶음 항목
+        let mark = |title: &str, index: Option<u32>, children: Vec<Bookmark>| Bookmark { title: title.into(), index, children };
+        let outline = vec![
+            mark("1장 시작", Some(2), vec![mark("1.1 하위", Some(0), vec![]), mark("1.2 둘째", Some(1), vec![])]),
+            mark("부록 묶음", None, vec![mark("부록 A", Some(1), vec![])]),
+        ];
+        let out = dir.join("out.pdf");
+        let pages: Vec<PageKey> = (0..3).map(|index| PageKey { src: o.src, index, rot: 0 }).collect();
+        e.run_blocking({ let (p, m, out) = (pages.clone(), outline.clone(), out.clone()); move |d| d.save(&p, &m, &out, None) }).unwrap();
+        let so = e.run_blocking({ let out = out.clone(); move |d| d.open(&out, None) }).unwrap();
+        assert_eq!(e.run_blocking(move |d| d.outline(so.src)).unwrap(), outline);
+
+        // 한글 등에서 내보낸 PDF 처럼 대상이 /Dest 가 아니라 '이동' 동작(/A GoTo)에 들어 있어도 읽힌다
+        let mut doc = lopdf::Document::load(&out).unwrap();
+        for obj in doc.objects.values_mut() {
+            if let Ok(d) = obj.as_dict_mut() {
+                if let Some(dest) = d.remove(b"Dest") {
+                    d.set("A", lopdf::dictionary! { "S" => "GoTo", "D" => dest });
+                }
+            }
+        }
+        let action = dir.join("action.pdf");
+        doc.save(&action).unwrap();
+        let ao = e.run_blocking({ let p = action.clone(); move |d| d.open(&p, None) }).unwrap();
+        assert_eq!(e.run_blocking(move |d| d.outline(ao.src)).unwrap(), outline);
+        fs::remove_dir_all(dir).ok();
+    }
     #[test]
     fn password_save_and_open() {
         let e = engine();
@@ -610,7 +730,9 @@ mod tests {
         let locked = dir.join("locked.pdf");
         let o = e.run_blocking({ let a = a.clone(); move |d| d.open(&a, None) }).unwrap();
         let k = PageKey { src: o.src, index: 0, rot: 0 };
-        e.run_blocking({ let l = locked.clone(); move |d| d.save(&[k], &l, Some("1234")) }).unwrap();
+        // 암호를 걸어도 목차 글자가 함께 암호화돼 제대로 읽힌다
+        let mark = vec![Bookmark { title: "비밀 목차".into(), index: Some(0), children: vec![] }];
+        e.run_blocking({ let (l, m) = (locked.clone(), mark.clone()); move |d| d.save(&[k], &m, &l, Some("1234")) }).unwrap();
 
         let l = locked.clone();
         assert!(matches!(e.run_blocking(move |d| d.open(&l, None)), Err(Error::NeedPassword)));
@@ -620,6 +742,7 @@ mod tests {
         let o = e.run_blocking(move |d| d.open(&l, Some("1234"))).unwrap();
         let k = PageKey { src: o.src, index: 0, rot: 0 };
         assert_eq!(e.run_blocking(move |d| d.find(&[k], "secret")).unwrap().len(), 1);
+        assert_eq!(e.run_blocking(move |d| d.outline(o.src)).unwrap(), mark);
         fs::remove_dir_all(dir).ok();
     }
 

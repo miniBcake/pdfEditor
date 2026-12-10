@@ -1,34 +1,41 @@
-/** 문서 = 페이지 목록. 모든 편집은 새 목록을 만들고, 이전 목록을 쌓아 두어 되돌리기를 한다. */
+/** 문서 = 페이지 목록 + 목차. 모든 편집은 새 묶음을 만들고, 이전 묶음을 쌓아 두어 되돌리기를 한다. */
 import type { Page, Rot } from "../lib/api";
+import type { Mark } from "./outline";
 
-export interface Doc {
+export interface Snap {
   pages: Page[];
-  past: Page[][];
-  future: Page[][];
+  outline: Mark[];
+}
+
+export interface Doc extends Snap {
+  past: Snap[];
+  future: Snap[];
   dirty: boolean;
 }
 
-export const emptyDoc: Doc = { pages: [], past: [], future: [], dirty: false };
+export const emptyDoc: Doc = { pages: [], outline: [], past: [], future: [], dirty: false };
 
-export function load(pages: Page[], dirty = false): Doc {
-  return { pages, past: [], future: [], dirty };
+const snap = (d: Doc): Snap => ({ pages: d.pages, outline: d.outline });
+
+export function load(pages: Page[], outline: Mark[] = [], dirty = false): Doc {
+  return { pages, outline, past: [], future: [], dirty };
 }
 
-export function commit(doc: Doc, pages: Page[]): Doc {
-  if (pages === doc.pages) return doc;
-  return { pages, past: [...doc.past, doc.pages], future: [], dirty: true };
+export function commit(doc: Doc, pages: Page[], outline = doc.outline): Doc {
+  if (pages === doc.pages && outline === doc.outline) return doc;
+  return { pages, outline, past: [...doc.past, snap(doc)], future: [], dirty: true };
 }
 
 export function undo(doc: Doc): Doc {
   const prev = doc.past.at(-1);
   if (!prev) return doc;
-  return { pages: prev, past: doc.past.slice(0, -1), future: [doc.pages, ...doc.future], dirty: true };
+  return { ...prev, past: doc.past.slice(0, -1), future: [snap(doc), ...doc.future], dirty: true };
 }
 
 export function redo(doc: Doc): Doc {
   const [next, ...rest] = doc.future;
   if (!next) return doc;
-  return { pages: next, past: [...doc.past, doc.pages], future: rest, dirty: true };
+  return { ...next, past: [...doc.past, snap(doc)], future: rest, dirty: true };
 }
 
 export function markSaved(doc: Doc): Doc {

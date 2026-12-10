@@ -2,6 +2,7 @@
 
 사내용 윈도우 PDF 편집기. 보기 · 합치기 · 나누기 · 삭제 · 순서 바꾸기 · 회전 · 추출 · 찾기 · 인쇄 · PNG 내보내기 · 암호 걸어 저장.
 이미지(JPG, PNG 등)는 한 장씩 A4 페이지로 들어옵니다. 페이지의 글자는 끌어서 선택하고 Ctrl+C 로 복사합니다 (스캔한 PDF 는 글자가 없어 안 됨).
+왼쪽 옆줄의 **목차** 탭에서 PDF 목차(책갈피)를 보고 고칩니다. + 로 지금 보는 쪽 추가, 더블클릭 · F2 로 이름 바꾸기, 오른쪽 클릭으로 하위 항목 · 들여쓰기 · 대상 바꾸기, 끌어서 순서 바꾸기. 저장하면 남은 쪽에 맞춰 목차도 함께 들어갑니다 (지운 쪽을 가리키던 항목은 빠짐).
 
 ## 배포
 
@@ -16,9 +17,9 @@
 
 | 위치 | 내용 |
 | --- | --- |
-| `src-tauri/src/engine.rs` | PDF 엔진 (pdfium 전용 스레드). 열기 · 그리기 · 찾기 · 저장 · 암호 · PNG |
+| `src-tauri/src/engine.rs` | PDF 엔진 (pdfium 전용 스레드). 열기 · 그리기 · 찾기 · 글자 · 목차 · 저장 · 암호 · PNG |
 | `src-tauri/src/lib.rs` | 화면에서 부르는 명령, 페이지 그림 주소 `http://page.localhost/{src}/{쪽}/{회전}/{배율}` |
-| `src/state/history.ts` | 편집 = 페이지 목록 바꾸기, 되돌리기 |
+| `src/state/history.ts` · `src/state/outline.ts` | 편집 = 페이지 목록 · 목차 바꾸기, 되돌리기 |
 | `src/components/` | 화면 부품 |
 | `src/styles/tokens.css` | 색 · 글꼴 · 간격 (다크 모드 포함) |
 | `src/i18n/ko.ts` · `src/config.ts` · `src/shortcuts.ts` | 문구 · 수치 · 단축키 |

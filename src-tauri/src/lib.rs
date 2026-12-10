@@ -2,7 +2,7 @@ mod engine;
 
 use std::path::PathBuf;
 
-use engine::{Engine, Error, Hit, Opened, PageKey, TextRun};
+use engine::{Bookmark, Engine, Error, Hit, Opened, PageKey, TextRun};
 use tauri::http::{Response, StatusCode, header};
 use tauri::{Manager, State};
 
@@ -30,10 +30,16 @@ async fn page_text(engine: State<'_, Engine>, page: PageKey) -> Result<Vec<TextR
 async fn save_pdf(
     engine: State<'_, Engine>,
     pages: Vec<PageKey>,
+    outline: Vec<Bookmark>,
     path: PathBuf,
     password: Option<String>,
 ) -> Result<(), Error> {
-    engine.run(move |d| d.save(&pages, &path, password.as_deref())).await
+    engine.run(move |d| d.save(&pages, &outline, &path, password.as_deref())).await
+}
+
+#[tauri::command]
+async fn outline(engine: State<'_, Engine>, src: u64) -> Result<Vec<Bookmark>, Error> {
+    engine.run(move |d| d.outline(src)).await
 }
 
 #[tauri::command]
@@ -95,6 +101,7 @@ pub fn run() {
             close_sources,
             find_text,
             page_text,
+            outline,
             save_pdf,
             export_png,
             paths_exist,

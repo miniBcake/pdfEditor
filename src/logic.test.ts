@@ -3,6 +3,7 @@ import type { Page } from "./lib/api";
 import { chunk, parseRanges } from "./lib/ranges";
 import { commandFor } from "./shortcuts";
 import * as H from "./state/history";
+import * as O from "./state/outline";
 
 const pages = (n: number): Page[] =>
   Array.from({ length: n }, (_, i) => ({ id: `p${i}`, src: 1, index: i, rot: 0, w: 595, h: 842 }));
@@ -60,5 +61,41 @@ describe("shortcuts", () => {
     expect(key("F3", { shiftKey: true })).toBe("findPrev");
     expect(key("Delete")).toBe("delete");
     expect(key("ㄴ", { ctrlKey: true, code: "KeyS" })).toBe("save");
+  });
+});
+
+describe("outline", () => {
+  const m = (id: string, page: string | null, children: O.Mark[] = []): O.Mark => ({ id, title: id.toUpperCase(), page, children });
+  // a(p0) [ b(p1), c(p2) ], d(묶음) [ e(p1) ]
+  const tree = () => [m("a", "p0", [m("b", "p1"), m("c", "p2")]), m("d", null, [m("e", "p1")])];
+  const shape = (ms: O.Mark[]): string => ms.map((x) => x.id + (x.children.length ? `(${shape(x.children)})` : "")).join(",");
+
+  it("끌어 놓기 · 들여쓰기 · 내어쓰기", () => {
+    expect(shape(O.move(tree(), "c", "a", "before"))).toBe("c,a(b),d(e)");
+    expect(shape(O.move(tree(), "e", "b", "inside"))).toBe("a(b(e),c),d");
+    expect(shape(O.move(tree(), "a", "b", "after"))).toBe("a(b,c),d(e)"); // 제 하위로는 못 옮김
+    expect(shape(O.indent(tree(), "c"))).toBe("a(b(c)),d(e)");
+    expect(shape(O.indent(tree(), "b"))).toBe("a(b,c),d(e)"); // 위 형제 없음
+    expect(shape(O.outdent(tree(), "b"))).toBe("a(c),b,d(e)");
+  });
+
+  it("저장: 지운 쪽 항목은 빼고 하위는 살린다, 쪽 번호는 새 순서", () => {
+    const kept = [pages(3)[2], pages(3)[0]]; // p1 지움, p2 를 앞으로
+    expect(O.forSave(tree(), kept)).toEqual([
+      { title: "A", index: 1, children: [{ title: "C", index: 0, children: [] }] },
+      // d 는 대상 없는 묶음이라 하위(e, 지운 쪽)가 빠져도 남는다
+      { title: "D", index: null, children: [] },
+    ]);
+    expect(O.forSave([m("x", "p1", [m("y", "p0")])], kept)).toEqual([{ title: "Y", index: 1, children: [] }]);
+  });
+
+  it("목차 편집도 되돌리기 기록에", () => {
+    let d = H.load(pages(2), tree());
+    d = H.commit(d, d.pages, O.remove(d.outline, "a"));
+    expect(shape(d.outline)).toBe("d(e)");
+    d = H.commit(d, H.remove(d.pages, [0]));
+    d = H.undo(H.undo(d));
+    expect(shape(d.outline)).toBe("a(b,c),d(e)");
+    expect(ids(d.pages)).toBe("p0,p1");
   });
 });

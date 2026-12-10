@@ -69,6 +69,16 @@ export const mockApi: Api = {
     const side = { text: "세로 글씨 OCR", rect: [20 / p.w, 160 / p.h, 38 / p.w, 394 / p.h] as [number, number, number, number], vertical: true };
     return [{ text, rect: [60 / p.w, 78 / p.h, (60 + text.length * 26) / p.w, 112 / p.h], vertical: false }, body(0), body(1), side];
   },
+  async outline(src) {
+    // 첫 파일에만 목차가 있는 것처럼 (하위 항목 · 대상 없는 묶음 포함)
+    if (src !== Math.min(...docs.keys())) return [];
+    const n = docs.get(src)?.sizes.length ?? 0;
+    return [
+      { title: "1. 개요", index: 0, children: [{ title: "1.1 배경", index: 1, children: [] }, { title: "1.2 목표", index: 2, children: [] }] },
+      { title: "2. 본문", index: 3, children: [] },
+      { title: "부록", index: null, children: [{ title: "부록 A", index: n - 1, children: [] }] },
+    ];
+  },
   async savePdf() {
     await new Promise((r) => setTimeout(r, 300));
   },
