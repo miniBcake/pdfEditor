@@ -403,13 +403,15 @@ p {
   transform-origin: 0 0;
 }
 
+.text-layer span.vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
 .text-layer ::selection {
   background: var(--text-selection);
 }
 
-.text-layer br::selection {
-  background: transparent;
-}
 
 .hit {
   position: absolute;

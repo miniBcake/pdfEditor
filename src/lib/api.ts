@@ -29,6 +29,8 @@ export interface TextRun {
   text: string;
   /** 원본 방향(편집기 회전 전) 페이지에 대한 비율 */
   rect: [number, number, number, number];
+  /** 위에서 아래로 쓴 줄 (바인더 책등 등) */
+  vertical: boolean;
 }
 
 export interface EngineError {

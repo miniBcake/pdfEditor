@@ -59,7 +59,15 @@ export const mockApi: Api = {
   async pageText(p) {
     // svgPage 의 제목 글자 자리 (x=60, 기준선 y=110, 44pt)
     const text = `${docs.get(p.src)?.name[0].toUpperCase()} ${p.index + 1}`;
-    return [{ text, rect: [60 / p.w, 78 / p.h, (60 + text.length * 26) / p.w, 112 / p.h] }];
+    // 회색 본문 줄 두 개에도 글자를 깔아 여러 줄 복사를 본다
+    const body = (i: number) => ({
+      text: `${text} 본문 ${i + 1}번째 줄입니다`,
+      rect: [60 / p.w, (166 + i * 36) / p.h, (p.w - 60 - (i % 3) * 60) / p.w, (184 + i * 36) / p.h] as [number, number, number, number],
+      vertical: false,
+    });
+    // 왼쪽 여백에 세로 줄 하나 (책등 글씨처럼)
+    const side = { text: "세로 글씨 OCR", rect: [20 / p.w, 160 / p.h, 38 / p.w, 394 / p.h] as [number, number, number, number], vertical: true };
+    return [{ text, rect: [60 / p.w, 78 / p.h, (60 + text.length * 26) / p.w, 112 / p.h], vertical: false }, body(0), body(1), side];
   },
   async savePdf() {
     await new Promise((r) => setTimeout(r, 300));

@@ -33,6 +33,12 @@ export function Viewer({ ref, pages, zoom, hits, hitIndex, onZoom, onEffectiveZo
   const anchor = useRef({ row: 0, frac: 0, vy: 0 });
   const currentRef = useRef(-1);
 
+  // 새 문서를 열면 바로 PageDown · 방향키가 먹도록 문서 화면에 포커스 (파일 추가는 첫 쪽이 그대로라 건드리지 않는다)
+  const firstSrc = pages[0]?.src;
+  useEffect(() => {
+    if (firstSrc !== undefined) el.current?.focus({ preventScroll: true });
+  }, [firstSrc]);
+
   // 배율: 숫자면 그대로, 맞춤이면 창 크기에서 계산
   const z = useMemo(() => {
     if (typeof zoom === "number") return zoom;

@@ -87,6 +87,8 @@ pub struct TextRun {
     pub text: String,
     /// 편집기 회전 전(원본 방향) 페이지에 대한 비율 [x0, y0, x1, y1]. 회전은 화면이 글자층째 돌린다.
     pub rect: [f32; 4],
+    /// 위에서 아래로 쓴 줄 (바인더 책등 등)
+    pub vertical: bool,
 }
 
 type Job = Box<dyn for<'a> FnOnce(&mut Docs<'a>) + Send>;
@@ -253,18 +255,29 @@ impl<'a> Docs<'a> {
         Ok(hits)
     }
 
-    /// 쪽의 글자 조각들 (편집기 회전과 무관하므로 rot 는 보지 않는다)
+    /// 쪽의 글줄들 (편집기 회전과 무관하므로 rot 는 보지 않는다).
+    /// 화면은 줄마다 상자 하나를 깔고, 복사하면 상자마다 줄이 바뀌므로 같은 줄 조각은 여기서 합친다.
     pub fn page_text(&self, k: PageKey) -> Result<Vec<TextRun>, Error> {
         let page = self.page(k)?;
         let text = page.text()?;
-        let mut runs = Vec::new();
+        let mut lines: Vec<(String, PdfRect, bool)> = Vec::new();
         for seg in text.segments().iter() {
             let t = seg.text();
-            if !t.trim().is_empty() {
-                runs.push(TextRun { text: t, rect: ratio_rect(&page, seg.bounds())? });
+            if t.trim().is_empty() {
+                continue;
+            }
+            let joined = lines.last_mut().is_some_and(|last| join_same_line(last, &t, seg.bounds()));
+            if !joined {
+                lines.push((t, seg.bounds(), false));
             }
         }
-        Ok(runs)
+        // 끌어 선택은 화면 순서가 아니라 이 순서를 따르므로 위→아래, 왼→오른으로 세운다 (파일에 적힌 순서는 뒤섞여 있기도 하다).
+        // ponytail: 1pt 단위 줄 맞춤 정렬이라 2단 편집 문서는 두 단이 줄마다 섞인다. 그런 문서가 나오면 단 나누기를 넣는다.
+        lines.sort_by(|(_, a, _), (_, b, _)| {
+            let mid = |r: &PdfRect| ((r.top().value + r.bottom().value) / 2.0).round();
+            mid(b).total_cmp(&mid(a)).then(a.left().value.total_cmp(&b.left().value))
+        });
+        lines.into_iter().map(|(t, b, vertical)| Ok(TextRun { text: t.trim().to_string(), rect: ratio_rect(&page, b)?, vertical })).collect()
     }
 
     /// pages 순서대로 새 PDF 를 만든다. 임시 파일에 다 쓴 뒤 바꿔치기하므로 실패해도 기존 파일은 그대로다.
@@ -307,6 +320,43 @@ impl<'a> Docs<'a> {
         fs::rename(&tmp, path)?;
         Ok(())
     }
+}
+
+/// 조각 b 가 last 와 같은 줄에서 바로 이어지면 last 에 붙이고 true.
+/// 한글(HWP) 등에서 내보낸 PDF 는 글자마다 조각이 따로 오므로 이걸 안 하면 한 글자씩 줄이 바뀐다.
+/// 가로줄은 오른쪽으로, 세로쓰기(바인더 책등 등)는 아래로 이어진다.
+/// 글자 크기보다 한참 떨어지면 (표의 다른 칸 · 다른 단 · 다음 줄) 따로 둔다.
+fn join_same_line(last: &mut (String, PdfRect, bool), t: &str, b: PdfRect) -> bool {
+    let a = last.1;
+    let (aw, bw) = (a.right().value - a.left().value, b.right().value - b.left().value);
+    let bh = b.top().value - b.bottom().value;
+    let em = bw.max(bh); // 세로쓰기 글자 한 칸
+    let h = (a.top().value - a.bottom().value).max(bh);
+    let mid_y = (b.top().value + b.bottom().value) / 2.0;
+    let mid_x = (b.left().value + b.right().value) / 2.0;
+    let across = b.left().value - a.right().value;
+    let down = a.bottom().value - b.top().value;
+    // 띄어쓰기 글자 없이 간격으로만 띄운 PDF 도 있다. 세로 줄에 가로 글자가 붙거나 그 반대가 되지 않게 방향을 지킨다.
+    let space = if !last.2 && (a.bottom().value..=a.top().value).contains(&mid_y) && (-0.5 * h..=1.5 * h).contains(&across) {
+        across > 0.25 * h
+    } else if (a.left().value..=a.right().value).contains(&mid_x) && aw <= 1.5 * em && (-0.3 * em..=1.5 * em).contains(&down) {
+        // ponytail: 한 글자뿐인 줄 바로 아래 한 글자뿐인 줄도 세로로 붙는다. 드물어서 둔다.
+        last.2 = true;
+        down > 0.6 * em
+    } else {
+        return false;
+    };
+    if space && !last.0.ends_with(char::is_whitespace) && !t.starts_with(char::is_whitespace) {
+        last.0.push(' ');
+    }
+    last.0.push_str(t);
+    last.1 = PdfRect::new_from_values(
+        a.bottom().value.min(b.bottom().value),
+        a.left().value.min(b.left().value),
+        a.top().value.max(b.top().value),
+        a.right().value.max(b.right().value),
+    );
+    true
 }
 
 /// PDF 좌표(pt, 왼쪽 아래가 0) 사각형 → 원본 방향 페이지에 대한 비율(왼쪽 위가 0)
@@ -506,6 +556,21 @@ mod tests {
         assert!(0.05 < x0 && x0 < x1 && x1 < 0.8 && 0.05 < y0 && y0 < y1 && y1 < 0.2, "{hello:?}");
         let runs = e.run_blocking(move |d| d.page_text(PageKey { src: ob.src, index: 0, rot: 0 })).unwrap();
         assert!(runs.iter().any(|r| r.text.contains("landscape")), "원본에 /Rotate 가 있어도 읽힌다");
+
+        // 글자마다 따로 찍힌 PDF (한글에서 내보낸 PDF 처럼): 같은 줄은 한 줄로, 간격은 띄어쓰기로, 다음 줄은 따로.
+        // Helvetica 40pt 'A' 폭 ≈ 27pt. B 는 바로 붙이고, C 는 크게 띄우고, D 는 아랫줄, E 는 멀리 떨어진 칸, Z 는 마지막에 찍었지만 맨 위 (위→아래로 세워야 한다).
+        let c = text_pdf(&dir, "chars.pdf", &["A) Tj 27 0 Td (B) Tj 60 0 Td (C) Tj -87 -60 Td (D) Tj 300 0 Td (E) Tj -300 120 Td (Z"], 0);
+        let oc = e.run_blocking({ let c = c.clone(); move |d| d.open(&c, None) }).unwrap();
+        let runs = e.run_blocking(move |d| d.page_text(PageKey { src: oc.src, index: 0, rot: 0 })).unwrap();
+        let texts: Vec<&str> = runs.iter().map(|r| r.text.as_str()).collect();
+        assert_eq!(texts, ["Z", "AB C", "D", "E"], "{runs:?}");
+        // 세로쓰기: V W 는 붙여서, X 는 조금 띄워서 아래로 → 세로 줄 "VW X". 오른쪽 옆 Q 는 세로 줄에 붙지 않는다.
+        let v = text_pdf(&dir, "vertical.pdf", &["V) Tj 0 -36 Td (W) Tj 0 -50 Td (X) Tj 40 50 Td (Q"], 0);
+        let ov = e.run_blocking({ let v = v.clone(); move |d| d.open(&v, None) }).unwrap();
+        let runs = e.run_blocking(move |d| d.page_text(PageKey { src: ov.src, index: 0, rot: 0 })).unwrap();
+        assert!(runs.len() == 2 && runs.iter().any(|r| r.text == "VW X" && r.vertical) && runs.iter().any(|r| r.text == "Q" && !r.vertical), "{runs:?}");
+        let runs = e.run_blocking(move |d| d.page_text(PageKey { src: oc.src, index: 0, rot: 0 })).unwrap();
+        assert!(runs.iter().all(|r| !r.vertical), "가로 글자는 가로 줄 {runs:?}");
 
         // 저장: 순서 바꾸고, 하나 빼고, 다른 파일 끼우고, 회전
         let out = dir.join("out.pdf");

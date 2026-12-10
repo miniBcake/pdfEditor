@@ -28,6 +28,7 @@ import { CommandBar } from "./components/CommandBar";
 import { FindBar, Toast, ZoomBar } from "./components/Overlays";
 import { EmptyState, PasswordPrompt, PasswordSaveSheet, SplitSheet, type SplitPlan } from "./components/Panels";
 import { PrintView } from "./components/PrintView";
+import { forgetText } from "./components/TextLayer";
 import { Thumbnails } from "./components/Thumbnails";
 import { Menu, type MenuEntry, type MenuItem } from "./components/ui";
 import { Viewer, type ViewerHandle, type ZoomMode } from "./components/Viewer";
@@ -199,7 +200,10 @@ export default function App() {
       const keep = new Set(added.map((p) => p.src));
       const old = [...sources.current].filter((s) => !keep.has(s));
       old.forEach((s) => sources.current.delete(s));
-      if (old.length) void api.closeSources(old);
+      if (old.length) {
+        void api.closeSources(old);
+        forgetText(old);
+      }
       const first = loaded[0].path;
       // 이미지로 시작했거나 여러 파일을 합쳤으면 저장할 때 이름을 묻는다
       setFile({ path: isPdf(first) && loaded.length === 1 ? first : null, name: stem(first), folder: dirName(first) });
@@ -482,13 +486,24 @@ export default function App() {
         });
       }
     };
+    // Ctrl+C 도 메뉴의 '복사' 와 똑같은 글을 넣는다 (브라우저의 복사용 글 만들기는 떠 있는 상자에서 결과가 다를 수 있다)
+    const copy = (e: ClipboardEvent) => {
+      const sel = window.getSelection();
+      const node = sel?.anchorNode;
+      const el = node instanceof Element ? node : node?.parentElement;
+      if (!sel?.toString() || !el?.closest(".text-layer")) return;
+      e.preventDefault();
+      e.clipboardData?.setData("text/plain", sel.toString());
+    };
     window.addEventListener("keydown", keydown);
     window.addEventListener("contextmenu", noMenu);
+    window.addEventListener("copy", copy);
     void platform.getRecent().then(setRecent);
     void api.launchFiles().then((files) => { if (files.length) void latest.current.openPaths(files, { replace: true }); });
     return () => {
       window.removeEventListener("keydown", keydown);
       window.removeEventListener("contextmenu", noMenu);
+      window.removeEventListener("copy", copy);
     };
   }, []);
 
