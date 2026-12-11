@@ -26,6 +26,9 @@ export function commit(doc: Doc, pages: Page[], outline = doc.outline): Doc {
   return { pages, outline, past: [...doc.past, snap(doc)], future: [], dirty: true };
 }
 
+/** 바로 앞 편집에 이어 붙인다: 색을 끌어 고르는 동안처럼, 되돌리기 한 번에 같이 돌아가야 할 변화 */
+export const amend = (doc: Doc, pages: Page[]): Doc => ({ ...doc, pages, future: [], dirty: true });
+
 export function undo(doc: Doc): Doc {
   const prev = doc.past.at(-1);
   if (!prev) return doc;
@@ -38,8 +41,9 @@ export function redo(doc: Doc): Doc {
   return { ...next, past: [...doc.past, snap(doc)], future: rest, dirty: true };
 }
 
-export function markSaved(doc: Doc): Doc {
-  return { ...doc, dirty: false };
+/** 저장한 그 모습이면 '저장됨'. 저장하는 동안 더 고쳤으면 그대로 둔다 */
+export function markSaved(doc: Doc, saved: Snap = doc): Doc {
+  return doc.pages === saved.pages && doc.outline === saved.outline ? { ...doc, dirty: false } : doc;
 }
 
 // ── 편집 (순수 함수: 목록과 대상 행 → 새 목록) ──
@@ -47,6 +51,10 @@ export function markSaved(doc: Doc): Doc {
 export function remove(pages: Page[], rows: number[]): Page[] {
   const drop = new Set(rows);
   return pages.filter((_, i) => !drop.has(i));
+}
+
+export function update(pages: Page[], id: string, fn: (p: Page) => Page): Page[] {
+  return pages.map((p) => (p.id === id ? fn(p) : p));
 }
 
 export function rotate(pages: Page[], rows: number[], delta: 90 | 270): Page[] {

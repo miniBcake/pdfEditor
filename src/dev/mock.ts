@@ -5,10 +5,11 @@ import type { Platform } from "../lib/platform";
 let recent = ["예시\\a-report.pdf", "예시\\b-contract.pdf"];
 
 export const mockPlatform: Platform = {
-  pickFiles: async () => ["예시\\a-report.pdf"],
+  pickFiles: async () => ["예시\\a-report.pdf", "예시\\b-contract.pdf"],
+  pickImage: async () => "예시\\sign.png",
   pickSave: async (_t, d) => d,
   pickFolder: async () => "예시",
-  confirmUnsaved: async () => (window.confirm("저장할까요?") ? "save" : "discard"),
+  confirmUnsaved: async (name) => (window.confirm(`${name} 저장할까요?`) ? "save" : "discard"),
   confirm: async (text) => window.confirm(text),
   error: async (text, detail) => window.alert(`${text}\n${detail ?? ""}`),
   getRecent: async () => recent,
@@ -21,6 +22,7 @@ export const mockPlatform: Platform = {
   close: () => {},
   onCloseRequested: () => {},
   onFileDrop: () => {},
+  onOpenFiles: () => {},
 };
 
 let next = 1;
@@ -44,7 +46,7 @@ export const mockApi: Api = {
     const sizes = Array.from({ length: n }, (_, i) => (i === 4 ? [842, 595] : [595, 842]) as [number, number]);
     const src = next++;
     docs.set(src, { name, sizes });
-    return { src, sizes };
+    return { src, sizes, locked: name.startsWith("b"), signed: false };
   },
   async closeSources(srcs) {
     srcs.forEach((s) => docs.delete(s));
@@ -79,10 +81,56 @@ export const mockApi: Api = {
       { title: "부록", index: null, children: [{ title: "부록 A", index: n - 1, children: [] }] },
     ];
   },
-  async savePdf() {
-    await new Promise((r) => setTimeout(r, 300));
+  async pageInfo(p) {
+    if (p.index !== 0) return { links: [], notes: [], fields: [] };
+    const at = (x: number, y: number, w: number, h: number) => [x / 595, y / 842, (x + w) / 595, (y + h) / 842] as [number, number, number, number];
+    const field = (annot: number, kind: "text" | "multiline" | "check" | "radio" | "choice", name: string, rect: ReturnType<typeof at>, value = "") => ({ annot, kind, name, rect, value, options: kind === "choice" ? ["개발", "영업"] : [] });
+    return {
+      links: [
+        { annot: 0, rect: at(60, 275, 200, 14), page: 2, url: null },
+        { annot: 1, rect: at(60, 311, 200, 14), page: null, url: "https://example.com/" },
+        { annot: 2, rect: at(60, 347, 200, 14), page: null, url: null },
+      ],
+      notes: [{ annot: 3, rect: at(540, 60, 18, 18), text: "원래 있던 메모" }],
+      fields: [field(4, "text", "이름", at(60, 440, 180, 22), "홍길동"), field(5, "check", "동의", at(260, 442, 18, 18)), field(6, "radio", "성별", at(300, 442, 18, 18), "on"), field(7, "radio", "성별", at(330, 442, 18, 18)), field(8, "choice", "부서", at(360, 440, 120, 22), "영업"), field(9, "multiline", "비고", at(60, 475, 420, 60))],
+    };
   },
-  async exportPng() {},
+  async pageImages(p) {
+    return [{ object: 0, rect: [60 / p.w, (p.h - 120) / p.h, (p.w - 60) / p.w, (p.h - 80) / p.h] }];
+  },
+  fontNames: async () => ["굴림", "궁서", "맑은 고딕", "바탕", "Arial", "Georgia"],
+  async editPage(p) {
+    await new Promise((r) => setTimeout(r, 200));
+    const src = next++;
+    docs.set(src, { name: "edited", sizes: [[p.w, p.h]] });
+    return { src, sizes: [[p.w, p.h]], locked: false, signed: false };
+  },
+  async savePdf(_p, options) {
+    console.info("savePdf", JSON.stringify({ ...options, pages: _p }));
+    await new Promise((r) => setTimeout(r, 700));
+    return 1234567;
+  },
+  async compose(pages) {
+    const src = next++;
+    const sizes = pages.map((p) => [p.w, p.h] as [number, number]);
+    docs.set(src, { name: "composed", sizes });
+    return { src, sizes, locked: false, signed: false };
+  },
+  async saveDocx() {},
+  officeApps: async () => ({ word: true, excel: true, powerpoint: true }),
+  async exportImage() {},
+  async openUrl(_p, annot) {
+    console.info("openUrl", annot);
+  },
+  async readPicture() {
+    const c = document.createElement("canvas");
+    c.width = 300;
+    c.height = 120;
+    const x = c.getContext("2d")!;
+    x.font = "italic 72px serif";
+    x.fillText("Hong", 40, 84);
+    return { png: c.toDataURL().split(",")[1], w: 300, h: 120 };
+  },
   async version() {
     return "개발";
   },
@@ -90,7 +138,7 @@ export const mockApi: Api = {
     window.alert(`열기: ${kind}`);
   },
   async launchFiles() {
-    return new URLSearchParams(location.search).has("doc") ? ["예시\\a-report.pdf"] : [];
+    return new URLSearchParams(location.search).get("doc") === "2" ? ["예시\\a-report.pdf", "예시\\b-contract.pdf"] : new URLSearchParams(location.search).has("doc") ? ["예시\\a-report.pdf"] : [];
   },
   async pathsExist(paths) {
     return paths.map(() => true);

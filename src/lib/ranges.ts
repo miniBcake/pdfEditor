@@ -15,6 +15,17 @@ export function parseRanges(text: string, n: number): number[][] {
   return groups;
 }
 
+/** 0부터 센 쪽들 → '1-3, 5' */
+export function formatRanges(rows: number[]): string {
+  const out: [number, number][] = [];
+  for (const r of rows) {
+    const last = out.at(-1);
+    if (last && last[1] === r - 1) last[1] = r;
+    else out.push([r, r]);
+  }
+  return out.map(([a, b]) => (a === b ? `${a + 1}` : `${a + 1}-${b + 1}`)).join(", ");
+}
+
 /** n 쪽을 size 쪽씩 나눈 묶음 */
 export function chunk(n: number, size: number): number[][] {
   const out: number[][] = [];

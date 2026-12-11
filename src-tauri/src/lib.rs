@@ -1,13 +1,33 @@
+mod assemble;
+mod edit;
 mod engine;
+mod font;
+mod link;
+mod marks;
+mod office;
+mod shrink;
+mod sysfont;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use engine::{Bookmark, Engine, Error, Hit, Opened, PageKey, TextRun};
+use assemble::{PageSpec, SaveOptions};
+use edit::Edit;
+use engine::{Bookmark, Engine, Error, Hit, ImageInfo, ImageOptions, Opened, PageInfo, PageKey, TextRun};
+use serde::Serialize;
 use tauri::http::{Response, StatusCode, header};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
+
+/// 오래 걸리는 일을 화면 · PDF 엔진과 따로 돌린다
+async fn background<T: Send + 'static>(f: impl FnOnce() -> Result<T, Error> + Send + 'static) -> Result<T, Error> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|_| Error::Internal)?
+}
 
 #[tauri::command]
 async fn open_file(engine: State<'_, Engine>, path: PathBuf, password: Option<String>) -> Result<Opened, Error> {
+    if office::is_office(&path) {
+        let pdf = background(move || office::to_pdf(&path)).await?;
+        return engine.run(move |d| d.open_bytes(pdf, None)).await;
+    }
     engine.run(move |d| d.open(&path, password.as_deref())).await
 }
 
@@ -27,14 +47,18 @@ async fn page_text(engine: State<'_, Engine>, page: PageKey) -> Result<Vec<TextR
 }
 
 #[tauri::command]
-async fn save_pdf(
-    engine: State<'_, Engine>,
-    pages: Vec<PageKey>,
-    outline: Vec<Bookmark>,
-    path: PathBuf,
-    password: Option<String>,
-) -> Result<(), Error> {
-    engine.run(move |d| d.save(&pages, &outline, &path, password.as_deref())).await
+async fn page_info(engine: State<'_, Engine>, page: PageKey) -> Result<PageInfo, Error> {
+    engine.run(move |d| d.page_info(page)).await
+}
+
+#[tauri::command]
+async fn page_images(engine: State<'_, Engine>, page: PageKey) -> Result<Vec<ImageInfo>, Error> {
+    engine.run(move |d| d.page_images(page)).await
+}
+
+#[tauri::command]
+async fn edit_page(engine: State<'_, Engine>, page: PageKey, edit: Edit) -> Result<Opened, Error> {
+    engine.run(move |d| d.edit(page, &edit)).await
 }
 
 #[tauri::command]
@@ -42,9 +66,77 @@ async fn outline(engine: State<'_, Engine>, src: u64) -> Result<Vec<Bookmark>, E
     engine.run(move |d| d.outline(src)).await
 }
 
+async fn build(engine: &Engine, pages: Vec<PageSpec>, options: SaveOptions) -> Result<Vec<u8>, Error> {
+    let wanted = pages.clone();
+    let sources = engine.run(move |d| d.gather(&wanted)).await?;
+    background(move || assemble::assemble(sources, &pages, &options)).await
+}
+
 #[tauri::command]
-async fn export_png(engine: State<'_, Engine>, page: PageKey, dpi: f32, path: PathBuf) -> Result<(), Error> {
-    engine.run(move |d| d.export_png(page, dpi, &path)).await
+async fn save_pdf(engine: State<'_, Engine>, pages: Vec<PageSpec>, options: SaveOptions, path: PathBuf) -> Result<usize, Error> {
+    let bytes = build(&engine, pages, options).await?;
+    background(move || engine::write_atomic(&path, &bytes).map(|()| bytes.len())).await
+}
+
+/// 주석 · 양식 값까지 그려 넣은 임시 문서. 인쇄 · 그림 내보내기가 화면과 같은 모습으로 나오게 한다.
+#[tauri::command]
+async fn compose(engine: State<'_, Engine>, pages: Vec<PageSpec>) -> Result<Opened, Error> {
+    let bytes = build(&engine, pages, SaveOptions { lock: assemble::Lock::Plain, ..Default::default() }).await?;
+    engine.run(move |d| d.open_bytes(bytes, None)).await
+}
+
+#[tauri::command]
+async fn save_docx(engine: State<'_, Engine>, pages: Vec<PageSpec>, path: PathBuf) -> Result<(), Error> {
+    let pdf = build(&engine, pages, SaveOptions { lock: assemble::Lock::None, ..Default::default() }).await?;
+    background(move || engine::write_atomic(&path, &office::to_docx(&pdf)?)).await
+}
+
+/// 글상자 · 내용 고치기에서 고를 수 있는, 이 PC 에 깔린 글꼴 이름들
+#[tauri::command]
+async fn font_names() -> Result<Vec<&'static str>, Error> {
+    background(|| Ok(sysfont::families().iter().map(|f| f.name.as_str()).collect())).await
+}
+
+#[tauri::command]
+fn office_apps() -> office::Apps {
+    office::apps()
+}
+
+#[tauri::command]
+async fn export_image(engine: State<'_, Engine>, page: PageKey, options: ImageOptions, path: PathBuf) -> Result<(), Error> {
+    engine.run(move |d| d.export_image(page, options, &path)).await
+}
+
+/// 문서 속 링크 열기. 화면이 주소를 넘기는 게 아니라 '몇 번째 링크' 만 넘기고, 주소는 원본에서 다시 읽어 검사한다.
+#[tauri::command]
+async fn open_url(engine: State<'_, Engine>, page: PageKey, annot: usize) -> Result<(), Error> {
+    let url = engine.run(move |d| d.link_url(page, annot)).await?;
+    link::open(&url)
+}
+
+#[derive(Serialize)]
+struct Picture {
+    /// PNG (base64)
+    png: String,
+    w: u32,
+    h: u32,
+}
+
+/// 서명 · 도장 그림 파일 읽기. 넉넉한 크기로만 줄여 문서가 커지지 않게 한다.
+#[tauri::command]
+async fn read_picture(path: PathBuf) -> Result<Picture, Error> {
+    background(move || picture(&path)).await
+}
+
+fn picture(path: &Path) -> Result<Picture, Error> {
+    const MAX: u32 = 1200;
+    let mut img = image::ImageReader::open(path)?.with_guessed_format()?.decode()?;
+    if img.width().max(img.height()) > MAX {
+        img = img.resize(MAX, MAX, image::imageops::FilterType::Triangle);
+    }
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::from(img.to_rgba8()).write_to(&mut out, image::ImageFormat::Png)?;
+    Ok(Picture { png: marks::base64(out.get_ref()), w: img.width(), h: img.height() })
 }
 
 /// 덮어쓰기 확인 · 최근 파일 정리용.
@@ -69,7 +161,11 @@ fn open_link(app: tauri::AppHandle, kind: String) -> Result<(), Error> {
 /// 연결 프로그램으로 열었을 때 넘어온 파일들.
 #[tauri::command]
 fn launch_files() -> Vec<String> {
-    std::env::args().skip(1).filter(|a| std::path::Path::new(a).is_file()).collect()
+    files_in(std::env::args())
+}
+
+fn files_in(args: impl Iterator<Item = String>) -> Vec<String> {
+    args.skip(1).filter(|a| Path::new(a).is_file()).collect()
 }
 
 /// `page://localhost/{src}/{index}/{rot}/{scale}` → BMP. 주소가 내용을 다 정하므로 웹뷰가 마음껏 캐시해도 된다.
@@ -83,6 +179,17 @@ fn parse_page_url(path: &str) -> Option<(PageKey, f32)> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // 이미 떠 있으면 새 창 대신 그 창의 탭으로 연다 (가장 먼저 등록해야 한다)
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+            let files: Vec<String> = args.into_iter().skip(1).map(|a| Path::new(&cwd).join(a)).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()).collect();
+            if !files.is_empty() {
+                let _ = app.emit("open-files", files);
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .setup(|app| {
@@ -115,8 +222,17 @@ pub fn run() {
             find_text,
             page_text,
             outline,
+            page_info,
+            page_images,
+            edit_page,
             save_pdf,
-            export_png,
+            compose,
+            save_docx,
+            font_names,
+            office_apps,
+            export_image,
+            open_url,
+            read_picture,
             paths_exist,
             launch_files,
             open_link

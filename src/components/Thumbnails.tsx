@@ -15,6 +15,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { type MouseEvent, memo, useEffect, useRef, useState } from "react";
 import { config } from "../config";
 import { api, displaySize, type Page } from "../lib/api";
+import { ItemsView } from "./MarkLayer";
 
 export function thumbUrl(p: Page) {
   const dpr = window.devicePixelRatio || 1;
@@ -61,6 +62,7 @@ const Thumb = memo(function Thumb({ page, row, box, selected, current, dropBefor
       <div className="thumb-box" style={{ height: box }}>
         <div className="thumb-frame" style={fit(page, box)}>
           <img src={thumbUrl(page)} alt="" loading="lazy" draggable={false} />
+          <ItemsView page={page} px={box / Math.max(page.w, page.h)} />
         </div>
       </div>
       <span className="thumb-num">{row + 1}</span>

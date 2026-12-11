@@ -83,18 +83,20 @@ export function ZoomBar({
 }
 
 export function FindBar({
+  initial,
   status,
   onSearch,
   onStep,
   onClose,
 }: {
+  initial: string;
   status: string;
   onSearch: (q: string) => void;
   onStep: (d: 1 | -1) => void;
   onClose: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initial);
   useEffect(() => {
     input.current?.focus();
     input.current?.select();

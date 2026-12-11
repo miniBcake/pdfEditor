@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "./lib/api";
-import { chunk, parseRanges } from "./lib/ranges";
+import { chunk, formatRanges, parseRanges } from "./lib/ranges";
 import { commandFor } from "./shortcuts";
 import * as H from "./state/history";
+import { annotNow, boxAt, fromHex, fromView, setField, shift, snap, toHex, toView } from "./state/marks";
 import * as O from "./state/outline";
 
 const pages = (n: number): Page[] =>
@@ -17,10 +18,55 @@ describe("ranges", () => {
   it("틀린 입력은 거절", () => {
     for (const bad of ["", "0", "4-2", "1-10", "a", "-", "1--2"]) expect(() => parseRanges(bad, 9)).toThrow();
   });
+  it("고른 쪽을 범위로", () => {
+    expect(formatRanges([0, 1, 2, 4])).toBe("1-3, 5");
+    expect(parseRanges(formatRanges([3, 7, 8]), 9).flat()).toEqual([3, 7, 8]);
+  });
   it("N쪽씩", () => expect(chunk(5, 2)).toEqual([[0, 1], [2, 3], [4]]));
 });
 
+describe("marks", () => {
+  const near = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 6));
+  it("회전한 화면의 자리와 원래 자리를 오간다", () => {
+    const r: [number, number, number, number] = [0.1, 0.2, 0.3, 0.6];
+    near(toView(r, 90), [0.4, 0.1, 0.8, 0.3]); // 시계 방향 90도: 왼쪽 위에 있던 것이 오른쪽 위로
+    for (const rot of [0, 90, 180, 270] as const) near(fromView(toView(r, rot), rot), r);
+  });
+  it("상자는 쪽 안에 놓이고 보이는 크기를 지킨다", () => {
+    const p = { w: 600, h: 800 };
+    near(toView(boxAt(p, 90, 0.95, 0.5, 80, 60), 90), [0.9, 0.5, 1, 0.6]); // 눕힌 쪽은 800 × 600
+    near(shift([0.8, 0.1, 0.9, 0.2], 0.5, -0.5), [0.9, 0, 1, 0.1]);
+  });
+  it("라디오 단추는 무리에서 하나만 적는다", () => {
+    const p = setField(setField(pages(1)[0], 3, "on", [3, 4]), 4, "on", [3, 4]);
+    expect(p.fields).toEqual({ 4: "on" });
+  });
+  it("네모로 끈 형광펜은 글 줄 높이에 맞춘다", () => {
+    const runs = [{ rect: [0.1, 0.1, 0.5, 0.2] as const }, { rect: [0.1, 0.3, 0.5, 0.4] as const }].map((r) => ({ rect: [...r.rect] as [number, number, number, number] }));
+    expect(snap([0.05, 0.14, 0.4, 0.16], runs)).toEqual([[0.1, 0.1, 0.4, 0.2]]);
+    expect(snap([0.6, 0.1, 0.9, 0.5], runs)).toEqual([]);
+  });
+  it("색 고르기 칸과 PDF 색을 오간다", () => {
+    expect(toHex([1, 0.5, 0])).toBe("#ff8000");
+    expect(toHex(fromHex("#1a2b3c"))).toBe("#1a2b3c");
+  });
+  it("지운 주석 뒤의 번호를 당긴다", () => expect(annotNow({ ...pages(1)[0], drop: [1, 5] }, 4)).toBe(3));
+});
+
 describe("history", () => {
+  it("이어지는 변화는 되돌리기 한 번에 함께 돌아간다", () => {
+    const start = H.load(pages(1));
+    let d = H.commit(start, H.rotate(start.pages, [0], 90));
+    d = H.amend(d, H.rotate(d.pages, [0], 90));
+    expect(d.pages[0].rot).toBe(180);
+    expect(H.undo(d).pages).toBe(start.pages);
+  });
+  it("저장하는 동안 고친 것은 저장 안 됨으로 남는다", () => {
+    const before = H.commit(H.load(pages(2)), pages(2));
+    const after = H.commit(before, H.remove(before.pages, [0]));
+    expect(H.markSaved(before, before).dirty).toBe(false);
+    expect(H.markSaved(after, before).dirty).toBe(true);
+  });
   it("되돌리기 · 다시 실행", () => {
     let d = H.load(pages(3));
     d = H.commit(d, H.remove(d.pages, [1]));

@@ -26,7 +26,9 @@ body {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -50,8 +52,211 @@ p {
 
 .app {
   display: grid;
-  grid-template-rows: var(--bar-height) 1fr;
+  grid-template-rows: var(--bar-height) minmax(0, 1fr);
   height: 100%;
+}
+
+.app.with-tabs {
+  grid-template-rows: var(--tab-height) var(--bar-height) minmax(0, 1fr);
+}
+
+/* ── 문서 탭 ── */
+.tabbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  flex: 0 1 220px;
+  min-width: 96px;
+  height: 30px;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  color: var(--ink-muted);
+}
+
+.tab:hover {
+  background: var(--hover);
+}
+
+.tab.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.tab-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  font-size: var(--text-sm);
+}
+
+.tab.active .tab-name {
+  font-weight: var(--weight-medium);
+}
+
+.tab-name > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-right: 5px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  opacity: 0;
+}
+
+.tab-close .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.tab:hover .tab-close,
+.tab.active .tab-close,
+.tab-close:focus-visible {
+  opacity: 1;
+}
+
+.tab-close:hover {
+  background: var(--press);
+}
+
+/* ── 편집 도구 줄 ── */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  height: var(--tool-height);
+  padding: 0 var(--space-2);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.toolbar .btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tool-options {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  padding-left: var(--space-1);
+}
+
+.tool-hint {
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-options .input,
+.tool-options .button {
+  height: 28px;
+  font-size: var(--text-sm);
+}
+
+.input.tool-select {
+  width: auto;
+  padding: 0 6px;
+  flex: none;
+}
+
+.input.tool-font {
+  width: 150px;
+  flex: 0 1 150px;
+  min-width: 80px;
+}
+
+.input.tool-input {
+  width: 120px;
+  flex: 0 1 auto;
+  min-width: 60px;
+}
+
+.input.tool-input.wide {
+  width: 220px;
+}
+
+.swatches {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.swatch {
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+/* 원래 색대로: 빗금 친 빈 칸 */
+.swatch-none {
+  background: linear-gradient(135deg, transparent 46%, var(--ink-muted) 46% 54%, transparent 54%);
+}
+
+/* 아무 색이나: 평소에는 무지개, 직접 고른 색을 쓰는 동안은 그 색 */
+.swatch-any {
+  appearance: none;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  background: conic-gradient(#f43, #fc2, #3c5, #2cd, #36f, #c3e, #f43);
+}
+
+.swatch-any::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.swatch-any::-webkit-color-swatch {
+  border: 0;
+}
+
+.swatch-any:not(.own)::-webkit-color-swatch {
+  visibility: hidden;
+}
+
+.swatch[aria-checked="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1240px) {
+  .toolbar .btn-labeled:not([aria-pressed="true"]) span {
+    display: none;
+  }
+  .toolbar .btn-labeled:not([aria-pressed="true"]) {
+    padding: 0 7px;
+  }
 }
 
 /* ── 위쪽 명령 막대 ── */
@@ -156,6 +361,7 @@ p {
 .workspace {
   display: flex;
   min-height: 0;
+  min-width: 0; /* 도구 줄의 긴 안내 글이 창을 옆으로 밀지 않게 */
   padding: 0 var(--space-2) var(--space-2) 0;
 }
 
@@ -380,11 +586,20 @@ p {
 
 .canvas {
   position: relative;
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
   background: var(--canvas);
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -449,6 +664,7 @@ p {
 }
 
 .thumb-frame {
+  position: relative;
   background: var(--surface);
   box-shadow: var(--page-shadow);
   border-radius: 2px;
@@ -606,6 +822,334 @@ p {
   .hit {
     mix-blend-mode: normal;
   }
+}
+
+/* ── 쪽 위에 얹는 층 (MarkLayer.tsx) ── */
+.rotor {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+  color: var(--paper-ink);
+}
+
+.marks-catch {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* 형광펜: 글자 위에서는 글자를 고르고, 빈 곳에서는 네모를 그린다 */
+.viewer[data-tool="highlight"] .text-layer {
+  z-index: 2;
+  pointer-events: none;
+}
+
+.viewer[data-tool="highlight"] .text-layer span {
+  pointer-events: auto;
+}
+
+.item-highlight {
+  position: absolute;
+  mix-blend-mode: multiply;
+}
+
+.rotor:has(> .item-highlight) {
+  mix-blend-mode: multiply;
+}
+
+.item-highlight.picked {
+  outline: 1.5px solid var(--paper-accent);
+  outline-offset: 1px;
+}
+
+.box {
+  position: absolute;
+}
+
+.upright {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+.box-live {
+  pointer-events: auto;
+  cursor: move;
+  touch-action: none;
+}
+
+.box-live:hover,
+.box-hover:not(.picked) {
+  outline: 1px solid var(--paper-accent);
+}
+
+.box-hover:not(.picked):not(:hover) {
+  outline-style: dashed;
+}
+
+.box-live.picked {
+  outline: 1.5px solid var(--paper-accent);
+  z-index: 1;
+}
+
+.box-read {
+  pointer-events: auto;
+}
+
+.box-writing {
+  pointer-events: auto;
+  z-index: 3;
+}
+
+.box-handle {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--paper-accent);
+  cursor: nwse-resize;
+}
+
+/* 줄 높이 1.4 는 저장할 때 쓰는 값(marks.rs 의 LINE)과 같아야 한다 */
+.item-text {
+  font-weight: 400;
+  font-feature-settings: normal;
+  line-height: 1.4;
+  white-space: pre;
+}
+
+.item-writer {
+  display: block;
+  min-width: 100%;
+  field-sizing: content;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 1px solid var(--paper-accent);
+  background: rgb(255 255 255 / 0.85);
+  resize: none;
+  overflow: hidden;
+}
+
+.item-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.item-field,
+.field-control {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  box-shadow: inset 0 0 0 0.75px var(--paper-field-line);
+  border-radius: 1px;
+  background: var(--paper-field);
+  color: var(--paper-ink);
+  font-family: "Malgun Gothic", sans-serif;
+  font-weight: 400;
+  font-size: 11px;
+  overflow: hidden;
+}
+
+.field-control {
+  pointer-events: auto;
+  color-scheme: light;
+}
+
+.field-control:disabled {
+  pointer-events: none;
+  opacity: 1;
+}
+
+.field-control:focus {
+  outline: 1.5px solid var(--paper-accent);
+}
+
+.kind-multiline {
+  align-items: flex-start;
+  padding: 2px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  resize: none;
+}
+
+.kind-check,
+.kind-radio {
+  justify-content: center;
+  padding: 0;
+}
+
+.kind-radio {
+  border-radius: 50%;
+}
+
+.kind-check svg,
+.kind-radio svg {
+  height: 100%;
+  max-width: 100%;
+}
+
+.mark-link {
+  position: absolute;
+  pointer-events: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.mark-link:hover,
+.mark-link:focus-visible {
+  background: var(--paper-accent-soft);
+  box-shadow: 0 1.5px 0 var(--paper-accent);
+}
+
+.mark-link.blocked {
+  cursor: not-allowed;
+}
+
+.mark-link .icon {
+  display: none;
+}
+
+.mark-link.blocked:hover .icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  color: var(--paper-accent);
+}
+
+.mark-note {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.mark-note:hover {
+  box-shadow: 0 0 0 1.5px var(--paper-accent);
+}
+
+.mark-note.corner {
+  inset: -9px -9px auto auto;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  background: #ffd14a;
+  color: #735705;
+}
+
+.mark-note .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.mark-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 4;
+  width: 240px;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--float-shadow);
+  pointer-events: auto;
+  cursor: default;
+}
+
+.mark-pop p {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: var(--space-1);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.mark-pop .button {
+  margin-top: var(--space-2);
+}
+
+.note-writer {
+  display: block;
+  width: 100%;
+  min-height: 72px;
+  max-height: 260px;
+  field-sizing: content;
+  white-space: pre-wrap;
+  padding: var(--space-1);
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  resize: none;
+}
+
+.line-box,
+.line-input {
+  position: absolute;
+  pointer-events: auto;
+  padding: 0;
+  border: 0;
+}
+
+.line-box {
+  background: transparent;
+  border-radius: 2px;
+  cursor: text;
+}
+
+.line-box:hover,
+.line-box:focus-visible {
+  background: var(--paper-accent-soft);
+  box-shadow: 0 0 0 1px var(--paper-accent);
+}
+
+.line-input {
+  z-index: 3;
+  field-sizing: content;
+  background: #fff;
+  color: var(--paper-ink);
+  font-weight: 400;
+  outline: 1.5px solid var(--paper-accent);
+  outline-offset: 2px;
+}
+
+.area {
+  position: absolute;
+  border: 1.5px solid var(--paper-accent);
+  background: var(--paper-accent-soft);
+}
+
+.sign-pad {
+  width: 100%;
+  aspect-ratio: 936 / 450;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: #fff;
+  cursor: crosshair;
+  touch-action: none;
 }
 
 /* ── 떠 있는 막대 (배율 · 찾기) ── */
@@ -1073,7 +1617,8 @@ p {
 
 .segmented {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 2px;
   margin: 0;
   padding: 3px;

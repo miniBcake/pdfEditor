@@ -2,6 +2,7 @@ import {
   FilePlus2,
   FileOutput,
   FolderOpen,
+  Highlighter,
   LayoutGrid,
   Menu as MenuIcon,
   Printer,
@@ -25,10 +26,13 @@ export interface CommandBarProps {
   canUndo: boolean;
   canRedo: boolean;
   organizing: boolean;
+  tools: boolean;
+  /** 탭 줄에 이름이 나오면 여기서는 뺀다 */
+  showTitle: boolean;
   run: (cmd: Command | "menu", anchor?: HTMLElement) => void;
 }
 
-export function CommandBar({ title, dirty, hasDoc, canUndo, canRedo, organizing, run }: CommandBarProps) {
+export function CommandBar({ title, dirty, hasDoc, canUndo, canRedo, organizing, tools, showTitle, run }: CommandBarProps) {
   const a = t.action;
   return (
     <header className="commandbar">
@@ -41,10 +45,12 @@ export function CommandBar({ title, dirty, hasDoc, canUndo, canRedo, organizing,
       >
         <MenuIcon className="icon" strokeWidth={1.75} aria-hidden />
       </button>
-      <div className="doc-title" title={title}>
-        <span className="doc-name">{title}</span>
-        {dirty && <span className="dirty-dot" aria-label="저장 안 됨" />}
-      </div>
+      {showTitle && (
+        <div className="doc-title" title={title}>
+          <span className="doc-name">{title}</span>
+          {dirty && <span className="dirty-dot" aria-label="저장 안 됨" />}
+        </div>
+      )}
       <Divider />
       <IconButton icon={FolderOpen} label={a.open} title={withKey(a.open, "open")} showLabel onClick={() => run("open")} />
       <IconButton icon={FilePlus2} label={a.add} title={withKey(a.add, "add")} showLabel onClick={() => run("add")} disabled={!hasDoc} />
@@ -56,6 +62,7 @@ export function CommandBar({ title, dirty, hasDoc, canUndo, canRedo, organizing,
       <IconButton icon={RotateCw} label={a.rotateRight} title={withKey(a.rotateRight, "rotateRight")} onClick={() => run("rotateRight")} disabled={!hasDoc} />
       <IconButton icon={Trash2} label={a.delete} title={withKey(a.delete, "delete")} onClick={() => run("delete")} disabled={!hasDoc} />
       <Divider />
+      <IconButton icon={Highlighter} label={a.tools} title={withKey(t.tooltip.tools, "tools")} showLabel pressed={tools} onClick={() => run("tools")} disabled={!hasDoc} />
       <IconButton icon={FileOutput} label={a.extract} title={withKey(t.tooltip.extract, "extract")} showLabel onClick={() => run("extract")} disabled={!hasDoc} />
       <IconButton icon={Scissors} label={a.split} title={withKey(a.split, "split")} showLabel onClick={() => run("split")} disabled={!hasDoc} />
       <IconButton icon={LayoutGrid} label={a.organize} title={withKey(t.tooltip.organize, "organize")} showLabel pressed={organizing} onClick={() => run("organize")} disabled={!hasDoc} />

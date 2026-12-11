@@ -1,11 +1,19 @@
 /** 연속 스크롤 뷰어. 보이는 페이지(와 앞뒤 몇 장)만 DOM 에 올리고, 고해상도 그림이 오기 전에는 썸네일을 늘려 보여 준다. */
 import { type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { config } from "../config";
-import { api, displaySize, type Hit, type Page } from "../lib/api";
+import { api, displaySize, type Hit, type Page, type Rect } from "../lib/api";
+import { highlightAt, Highlights, type MarkContext, MarkLayer, selectedRects } from "./MarkLayer";
 import { TextLayer } from "./TextLayer";
 import { thumbUrl } from "./Thumbnails";
 
 export type ZoomMode = "auto" | "width" | "page" | number;
+
+/** 화면 위에서 vy 픽셀 아래가 row 쪽의 frac 높이 */
+export interface Place {
+  row: number;
+  frac: number;
+  vy: number;
+}
 
 export interface ViewerHandle {
   goto(row: number): void;
@@ -16,6 +24,11 @@ export interface ViewerHandle {
 
 interface Props {
   ref?: Ref<ViewerHandle>;
+  /** 보고 있는 곳. 탭이 들고 있어 다른 탭에 갔다 와도 그대로다 (뷰어가 직접 고쳐 쓴다) */
+  place: Place;
+  marks: MarkContext;
+  /** 형광펜 도구로 글자를 끌어 골랐을 때 */
+  onHighlight: (rects: Map<string, Rect[]>) => void;
   pages: Page[];
   zoom: ZoomMode;
   hits: Hit[];
@@ -27,10 +40,10 @@ interface Props {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-export function Viewer({ ref, pages, zoom, hits, hitIndex, onZoom, onEffectiveZoom, onCurrent }: Props) {
+export function Viewer({ ref, place, marks, onHighlight, pages, zoom, hits, hitIndex, onZoom, onEffectiveZoom, onCurrent }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ w: 0, h: 0, top: 0 });
-  const anchor = useRef({ row: 0, frac: 0, vy: 0 });
+  const anchor = useRef(place);
   const currentRef = useRef(-1);
 
   // 새 문서를 열면 바로 PageDown · 방향키가 먹도록 문서 화면에 포커스 (파일 추가는 첫 쪽이 그대로라 건드리지 않는다)
@@ -97,24 +110,27 @@ export function Viewer({ ref, pages, zoom, hits, hitIndex, onZoom, onEffectiveZo
     if (!node || !pages.length) return;
     const y = node.scrollTop + vy;
     const row = rowAt(y);
-    anchor.current = { row, frac: (y - layout.tops[row]) / pageHeight(row), vy };
+    Object.assign(anchor.current, { row, frac: (y - layout.tops[row]) / pageHeight(row), vy });
   };
 
+  const ready = view.w > 0;
   // 배율 · 페이지가 바뀌어도 보고 있던 곳을 그대로 보게
   useLayoutEffect(() => {
     const node = el.current;
-    if (!node || !pages.length) return;
+    if (!node || !pages.length || !ready) return;
     const { row, frac, vy } = anchor.current;
     const r = Math.min(row, pages.length - 1);
     node.scrollTop = layout.tops[r] + frac * pageHeight(r) - vy;
-    anchor.current.vy = 0;
+    remember(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout]);
+  }, [layout, ready]);
 
   // 창 크기
   useLayoutEffect(() => {
     const node = el.current!;
-    const ro = new ResizeObserver(() => setView((v) => ({ ...v, w: node.clientWidth, h: node.clientHeight })));
+    const measure = () => setView((v) => ({ ...v, w: node.clientWidth, h: node.clientHeight }));
+    measure(); // 그리기 전에 재어, 다시 연 탭이 보던 자리에서 바로 시작한다
+    const ro = new ResizeObserver(measure);
     ro.observe(node);
     return () => ro.disconnect();
   }, []);
@@ -157,6 +173,31 @@ export function Viewer({ ref, pages, zoom, hits, hitIndex, onZoom, onEffectiveZo
     node.addEventListener("wheel", wheel, { passive: false });
     return () => node.removeEventListener("wheel", wheel);
   }, []);
+
+  // 형광펜 도구: 글자를 끌어 고르고 손을 떼면 칠한다
+  const highlighting = marks.tool === "highlight";
+  const done = useRef(onHighlight);
+  done.current = onHighlight;
+  useEffect(() => {
+    if (!highlighting) return;
+    const up = () => {
+      const rects = selectedRects();
+      if (!rects.size) return;
+      window.getSelection()?.removeAllRanges();
+      done.current(rects);
+    };
+    window.addEventListener("pointerup", up);
+    return () => window.removeEventListener("pointerup", up);
+  }, [highlighting]);
+
+  // 선택 도구로 형광펜 칠한 곳을 누르면 고른다 (글자 고르기를 막지 않으려고 형광펜은 글자 아래에 깔려 있다)
+  const onPageClick = (p: Page, e: React.MouseEvent<HTMLDivElement>) => {
+    if (marks.tool !== "select" || (e.target as HTMLElement).closest(".marks")) return;
+    if (window.getSelection()?.toString()) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const item = highlightAt(p, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+    marks.pick(item ? { page: p.id, item } : null);
+  };
 
   useImperativeHandle(
     ref,
@@ -205,6 +246,9 @@ export function Viewer({ ref, pages, zoom, hits, hitIndex, onZoom, onEffectiveZo
       <div
         key={p.id}
         className="page"
+        data-page={p.id}
+        data-rot={p.rot}
+        onClick={(e) => onPageClick(p, e)}
         style={{ top: layout.tops[i], left: Math.max(config.pageGap, (Math.max(layout.width, view.w) - w) / 2), width: w, height: h }}
       >
         <img className="page-low" src={thumbUrl(p)} alt="" draggable={false} />
@@ -216,13 +260,15 @@ export function Viewer({ ref, pages, zoom, hits, hitIndex, onZoom, onEffectiveZo
             style={{ left: `${x0 * 100}%`, top: `${y0 * 100}%`, width: `${(x1 - x0) * 100}%`, height: `${(y1 - y0) * 100}%` }}
           />
         ))}
+        <Highlights page={p} picked={marks.picked?.page === p.id ? marks.picked.item : undefined} />
         <TextLayer page={p} width={p.w * layout.px} height={p.h * layout.px} />
+        <MarkLayer page={p} px={layout.px} ctx={marks} />
       </div>,
     );
   }
 
   return (
-    <div ref={el} className="viewer" tabIndex={0} onScroll={onScroll} aria-label="문서">
+    <div ref={el} className="viewer" data-tool={marks.tool ?? undefined} tabIndex={0} onScroll={onScroll} aria-label="문서">
       <div className="viewer-content" style={{ height: layout.height, width: layout.width }}>
         {rows}
       </div>

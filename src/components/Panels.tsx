@@ -3,9 +3,10 @@ import { ExternalLink, FileDown, FolderOpen, Lock, Scale } from "lucide-react";
 import appIcon from "../../app-icon.svg";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/ko";
-import { api } from "../lib/api";
+import { api, type Shrink } from "../lib/api";
 import { chunk, parseRanges } from "../lib/ranges";
 import { platform } from "../lib/platform";
+import { Segmented, ShrinkField } from "./ExportSheets";
 import { Sheet } from "./ui";
 
 const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
@@ -46,6 +47,7 @@ export interface SplitPlan {
   folder: string;
   groups: number[][];
   names: string[];
+  shrink: Shrink;
 }
 
 export function SplitSheet({ total, folder: initialFolder, prefix: initialPrefix, onRun, onClose }: {
@@ -61,6 +63,7 @@ export function SplitSheet({ total, folder: initialFolder, prefix: initialPrefix
   const [ranges, setRanges] = useState("");
   const [folder, setFolder] = useState(initialFolder);
   const [prefix, setPrefix] = useState(initialPrefix);
+  const [shrink, setShrink] = useState<Shrink>("lossless");
 
   const result = useMemo(() => {
     try {
@@ -75,7 +78,7 @@ export function SplitSheet({ total, folder: initialFolder, prefix: initialPrefix
     e.preventDefault();
     if (!result.ok) return;
     const names = result.groups.map((g) => `${prefix.trim()}_${g.length === 1 ? g[0] + 1 : `${g[0] + 1}-${g.at(-1)! + 1}`}.pdf`);
-    onRun({ folder, groups: result.groups, names });
+    onRun({ folder, groups: result.groups, names, shrink });
   };
 
   const error = !folder ? s.noFolder : !prefix.trim() ? s.noPrefix : result.ok ? null : result.message;
@@ -83,16 +86,7 @@ export function SplitSheet({ total, folder: initialFolder, prefix: initialPrefix
   return (
     <Sheet title={s.title} onClose={onClose}>
       <form className="form" onSubmit={submit}>
-        <fieldset className="segmented" aria-label={s.title}>
-          <label className={mode === "count" ? "on" : ""}>
-            <input type="radio" name="mode" checked={mode === "count"} onChange={() => setMode("count")} />
-            {s.byCount}
-          </label>
-          <label className={mode === "range" ? "on" : ""}>
-            <input type="radio" name="mode" checked={mode === "range"} onChange={() => setMode("range")} />
-            {s.byRange}
-          </label>
-        </fieldset>
+        <Segmented name="mode" value={mode} options={{ count: s.byCount, range: s.byRange }} onChange={setMode} />
         {mode === "count" ? (
           <label className="field field-inline">
             <Stepper value={every} min={1} max={total} onChange={setEvery} />
@@ -123,6 +117,7 @@ export function SplitSheet({ total, folder: initialFolder, prefix: initialPrefix
           <span className="field-label">{s.prefix}</span>
           <input className="input" value={prefix} onChange={(e) => setPrefix(e.target.value)} />
         </label>
+        <ShrinkField value={shrink} onChange={setShrink} />
         <p className={`form-note${error ? " error" : ""}`}>{error ?? result.message}</p>
         <div className="form-actions">
           <button type="button" className="button" onClick={onClose}>

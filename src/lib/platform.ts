@@ -1,4 +1,5 @@
 /** 창 · 대화상자 · 설정 저장 같은 운영체제 기능. */
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
@@ -13,9 +14,10 @@ export type DropEvent =
 
 export interface Platform {
   pickFiles(title: string, defaultPath?: string): Promise<string[]>;
-  pickSave(title: string, defaultPath: string): Promise<string | null>;
+  pickSave(title: string, defaultPath: string, kind?: "pdf" | "docx"): Promise<string | null>;
+  pickImage(title: string, defaultPath?: string): Promise<string | null>;
   pickFolder(title: string, defaultPath?: string): Promise<string | null>;
-  confirmUnsaved(): Promise<"save" | "discard" | "cancel">;
+  confirmUnsaved(name: string): Promise<"save" | "discard" | "cancel">;
   confirm(text: string): Promise<boolean>;
   error(text: string, detail?: string): Promise<void>;
   getRecent(): Promise<string[]>;
@@ -26,6 +28,8 @@ export interface Platform {
   /** handler 가 false 를 돌려주면 창을 닫지 않는다 */
   onCloseRequested(handler: () => Promise<boolean>): void;
   onFileDrop(cb: (e: DropEvent) => void): void;
+  /** 이미 떠 있는데 파일을 또 열었을 때 */
+  onOpenFiles(cb: (paths: string[]) => void): void;
 }
 
 const store = () => load(config.settingsFile, { autoSave: true, defaults: {} });
@@ -37,19 +41,20 @@ const tauriPlatform: Platform = {
       defaultPath,
       multiple: true,
       filters: [
-        { name: t.dialog.openFilter, extensions: [...openableExtensions] },
+        { name: t.dialog.openFilter, extensions: openableExtensions() },
         { name: t.dialog.pdfFilter, extensions: [...config.pdfExtensions] },
       ],
     });
     return r ?? [];
   },
-  pickSave: (title, defaultPath) =>
-    save({ title, defaultPath, filters: [{ name: t.dialog.pdfFilter, extensions: [...config.pdfExtensions] }] }),
+  pickSave: (title, defaultPath, kind = "pdf") =>
+    save({ title, defaultPath, filters: [kind === "docx" ? { name: t.dialog.wordFilter, extensions: ["docx"] } : { name: t.dialog.pdfFilter, extensions: [...config.pdfExtensions] }] }),
+  pickImage: (title, defaultPath) => open({ title, defaultPath, filters: [{ name: t.dialog.imageFilter, extensions: [...config.imageExtensions] }] }),
   async pickFolder(title, defaultPath) {
     return open({ title, defaultPath, directory: true });
   },
-  async confirmUnsaved() {
-    const r = await message(t.dialog.unsaved, {
+  async confirmUnsaved(name) {
+    const r = await message(t.dialog.unsaved(name), {
       title: t.appName,
       kind: "warning",
       buttons: { yes: t.dialog.save, no: t.dialog.discard, cancel: t.dialog.cancel },
@@ -91,6 +96,9 @@ const tauriPlatform: Platform = {
         cb({ type: "leave" });
       }
     });
+  },
+  onOpenFiles(cb) {
+    void listen<string[]>("open-files", ({ payload }) => cb(payload));
   },
 };
 

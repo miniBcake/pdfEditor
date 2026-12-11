@@ -35,6 +35,8 @@
   --radius-pill: 999px;
 
   --bar-height: 48px;
+  --tab-height: 36px;
+  --tool-height: 44px;
   --sidebar-width: 212px;
   --control-height: 32px;
   --icon-size: 18px;
@@ -42,6 +44,13 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --duration-fast: 120ms;
   --duration: 200ms;
+
+  /* 쪽 위에 얹는 것: 종이는 어두운 화면에서도 희므로 색이 바뀌지 않는다 */
+  --paper-ink: #12141a;
+  --paper-accent: #2058d2;
+  --paper-accent-soft: rgb(32 88 210 / 0.1);
+  --paper-field: #eef3fd;
+  --paper-field-line: #9db3de;
 
   /* light */
   --chrome: rgb(243 244 247 / 0.78);

@@ -29,6 +29,10 @@ export const shortcuts = {
   fitPage: ["Ctrl+0"],
   firstPage: ["Home"],
   lastPage: ["End"],
+  tools: ["Ctrl+D"],
+  closeTab: ["Ctrl+W", "Ctrl+F4"],
+  nextTab: ["Ctrl+Tab", "Ctrl+PageDown"],
+  prevTab: ["Ctrl+Shift+Tab", "Ctrl+PageUp"],
 } as const;
 
 export type Command = keyof typeof shortcuts;
@@ -47,7 +51,7 @@ function combo(e: KeyboardEvent): string {
 
 /** 눌린 키에 해당하는 명령. 글자를 입력하는 칸에서는 Ctrl/Alt/F키 조합만 받는다. */
 export function commandFor(e: KeyboardEvent): Command | undefined {
-  const typing = ["INPUT", "TEXTAREA"].includes((e.target as HTMLElement | null)?.tagName ?? "");
+  const typing = ["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement | null)?.tagName ?? "");
   const pressed = combo(e);
   for (const [cmd, keys] of Object.entries(shortcuts) as [Command, readonly string[]][]) {
     if (keys.some((k) => k.toUpperCase() === pressed.toUpperCase())) {

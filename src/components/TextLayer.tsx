@@ -1,22 +1,10 @@
 /** 페이지 그림 위에 까는 투명한 글자층. 브라우저 기본 선택 · Ctrl+C 복사를 그대로 쓴다.
     글자 위치는 원본 방향 기준이고, 편집기 회전은 층 전체를 CSS 로 돌려 맞춘다. */
-import { memo, useEffect, useMemo, useState } from "react";
-import { api, type Page, type TextRun } from "../lib/api";
+import { memo, useMemo } from "react";
+import type { Page, TextRun } from "../lib/api";
+import { texts, usePageData } from "../lib/pageCache";
 
-// 문서 하나에 쪽마다 한 번만 읽는다 (src 는 세션마다 새 번호라 섞이지 않는다). 실패는 담아 두지 않아 다음에 다시 읽는다.
-const cache = new Map<string, Promise<TextRun[]>>();
-const runsOf = (p: Page) => {
-  const key = `${p.src}:${p.index}`;
-  if (!cache.has(key)) {
-    cache.set(key, api.pageText(p).catch(() => (cache.delete(key), [])));
-  }
-  return cache.get(key)!;
-};
-
-/** 닫은 문서의 글자를 버린다 */
-export function forgetText(srcs: number[]) {
-  for (const key of cache.keys()) if (srcs.includes(Number(key.split(":")[0]))) cache.delete(key);
-}
+const none: TextRun[] = [];
 
 // app.css 의 .text-layer span 글꼴과 같아야 폭이 맞는다
 const FONT = "sans-serif";
@@ -25,14 +13,7 @@ const ctx = document.createElement("canvas").getContext("2d")!;
 ctx.font = `${MEASURE_PX}px ${FONT}`;
 
 export const TextLayer = memo(function TextLayer({ page, width, height }: { page: Page; width: number; height: number }) {
-  const [runs, setRuns] = useState<TextRun[]>([]);
-  useEffect(() => {
-    let live = true;
-    void runsOf(page).then((r) => live && setRuns(r));
-    return () => {
-      live = false;
-    };
-  }, [page.src, page.index]); // eslint-disable-line react-hooks/exhaustive-deps
+  const runs = usePageData(texts, page) ?? none;
 
   // 폭은 배율과 상관없이 글자 비율로 정해지므로 글자마다 한 번만 잰다
   const natural = useMemo(() => runs.map((r) => ctx.measureText(r.text).width / MEASURE_PX), [runs]);
