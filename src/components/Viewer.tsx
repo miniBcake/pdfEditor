@@ -1,7 +1,7 @@
 /** 연속 스크롤 뷰어. 보이는 페이지(와 앞뒤 몇 장)만 DOM 에 올리고, 고해상도 그림이 오기 전에는 썸네일을 늘려 보여 준다. */
 import { type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { config } from "../config";
-import { api, displaySize, type Hit, type Page, type Rect } from "../lib/api";
+import { api, displaySize, pagePixels, type Hit, type Page, type Rect } from "../lib/api";
 import { highlightAt, Highlights, type MarkContext, MarkLayer, selectedRects } from "./MarkLayer";
 import { TextLayer } from "./TextLayer";
 import { thumbUrl } from "./Thumbnails";
@@ -230,7 +230,8 @@ export function Viewer({ ref, place, marks, onHighlight, pages, zoom, hits, hitI
   const first = pages.length ? Math.max(0, rowAt(view.top) - config.overscan) : 0;
   const last = pages.length ? Math.min(pages.length - 1, rowAt(view.top + view.h) + config.overscan) : -1;
   const dpr = window.devicePixelRatio || 1;
-  const renderScale = Math.ceil((renderZ * config.pxPerPt * dpr) / config.renderScaleStep) * config.renderScaleStep;
+  /** 화면 픽셀 경계에 맞춘다: 픽셀 사이에 걸치면 브라우저가 그림을 다시 섞어 글자가 번진다 */
+  const snap = (v: number) => Math.round(v * dpr) / dpr;
 
   const hitsByRow = useMemo(() => {
     const m = new Map<number, { rect: Hit["rect"]; now: boolean }[]>();
@@ -241,7 +242,10 @@ export function Viewer({ ref, place, marks, onHighlight, pages, zoom, hits, hitI
   const rows = [];
   for (let i = first; i <= last; i++) {
     const p = pages[i];
-    const [w, h] = displaySize(p).map((v) => v * layout.px);
+    const box = pagePixels(p, layout.px * dpr);
+    const [w, h] = [box.w / dpr, box.h / dpr];
+    // 확대 · 축소하는 동안은 잠깐 앞 배율의 그림을 늘여 보이고, 멈추면 새 배율로 다시 그린다
+    const scale = renderZ === z ? box.scale : pagePixels(p, renderZ * config.pxPerPt * dpr).scale;
     rows.push(
       <div
         key={p.id}
@@ -249,10 +253,10 @@ export function Viewer({ ref, place, marks, onHighlight, pages, zoom, hits, hitI
         data-page={p.id}
         data-rot={p.rot}
         onClick={(e) => onPageClick(p, e)}
-        style={{ top: layout.tops[i], left: Math.max(config.pageGap, (Math.max(layout.width, view.w) - w) / 2), width: w, height: h }}
+        style={{ top: snap(layout.tops[i]), left: snap(Math.max(config.pageGap, (Math.max(layout.width, view.w) - w) / 2)), width: w, height: h }}
       >
         <img className="page-low" src={thumbUrl(p)} alt="" draggable={false} />
-        <img className="page-high" src={api.pageUrl(p, renderScale)} alt="" draggable={false} decoding="async" />
+        <img className="page-high" src={api.pageUrl(p, scale, renderZ === z)} alt="" draggable={false} decoding="async" />
         {hitsByRow.get(i)?.map(({ rect: [x0, y0, x1, y1], now }, k) => (
           <span
             key={k}

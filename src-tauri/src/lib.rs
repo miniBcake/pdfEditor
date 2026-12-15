@@ -168,12 +168,18 @@ fn files_in(args: impl Iterator<Item = String>) -> Vec<String> {
     args.skip(1).filter(|a| Path::new(a).is_file()).collect()
 }
 
-/// `page://localhost/{src}/{index}/{rot}/{scale}` → BMP. 주소가 내용을 다 정하므로 웹뷰가 마음껏 캐시해도 된다.
-fn parse_page_url(path: &str) -> Option<(PageKey, f32)> {
+/// `page://localhost/{src}/{index}/{rot}/{scale}[/lcd]` → BMP. 주소가 내용을 다 정하므로 웹뷰가 마음껏 캐시해도 된다.
+/// lcd: 화면에 1:1 로 보일 그림이라 글자를 ClearType 처럼 그린다 (인쇄 · 미리보기 그림에는 붙이지 않는다)
+fn parse_page_url(path: &str) -> Option<(PageKey, f32, bool)> {
     let mut it = path.trim_matches('/').split('/');
     let key = PageKey { src: it.next()?.parse().ok()?, index: it.next()?.parse().ok()?, rot: it.next()?.parse().ok()? };
     let scale: f32 = it.next()?.parse().ok()?;
-    (scale > 0.0 && scale <= 16.0).then_some((key, scale))
+    let lcd = match it.next() {
+        None => false,
+        Some("lcd") => true,
+        Some(_) => return None,
+    };
+    (scale > 0.0 && scale <= 16.0).then_some((key, scale, lcd))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -203,7 +209,7 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 // ponytail: 요청이 온 순서대로 그린다. 빠르게 스크롤하면 지나간 페이지도 그리는데, 느리다 싶으면 취소 큐로.
                 let result = match parsed {
-                    Some((key, scale)) => engine.run(move |d| d.render(key, scale)).await.ok(),
+                    Some((key, scale, lcd)) => engine.run(move |d| d.render(key, scale, lcd)).await.ok(),
                     None => None,
                 };
                 let response = match result {
@@ -245,8 +251,10 @@ pub fn run() {
 mod tests {
     #[test]
     fn page_url() {
-        let (k, s) = super::parse_page_url("/17/3/90/1.5").unwrap();
-        assert_eq!((k.src, k.index, k.rot, s), (17, 3, 90, 1.5));
+        let (k, s, lcd) = super::parse_page_url("/17/3/90/1.5").unwrap();
+        assert_eq!((k.src, k.index, k.rot, s, lcd), (17, 3, 90, 1.5, false));
+        assert!(super::parse_page_url("/17/3/90/1.5/lcd").unwrap().2);
+        assert!(super::parse_page_url("/17/3/90/1.5/x").is_none());
         assert!(super::parse_page_url("/17/3/90").is_none());
         assert!(super::parse_page_url("/17/x/90/1").is_none());
         assert!(super::parse_page_url("/17/3/90/100").is_none());

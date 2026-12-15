@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Page } from "./lib/api";
+import { type Page, pagePixels } from "./lib/api";
 import { chunk, formatRanges, parseRanges } from "./lib/ranges";
 import { commandFor } from "./shortcuts";
 import * as H from "./state/history";
@@ -51,6 +51,16 @@ describe("marks", () => {
     expect(toHex(fromHex("#1a2b3c"))).toBe("#1a2b3c");
   });
   it("지운 주석 뒤의 번호를 당긴다", () => expect(annotNow({ ...pages(1)[0], drop: [1, 5] }, 4)).toBe(3));
+});
+
+describe("pagePixels", () => {
+  it("쪽을 정수 픽셀로, 엔진이 같은 크기로 그릴 배율과 함께", () => {
+    const p = { w: 595.28, h: 841.89, rot: 0 } as Page;
+    const { w, h, scale } = pagePixels(p, 0.8868 * 1.25);
+    expect([w, h]).toEqual([660, 933]);
+    expect(Math.round(p.w * scale)).toBe(w); // 엔진(pdfium-render)은 폭 × 배율을 반올림한다
+    expect(pagePixels({ ...p, rot: 90 }, 1).w).toBe(842);
+  });
 });
 
 describe("history", () => {

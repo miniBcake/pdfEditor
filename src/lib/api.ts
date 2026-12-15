@@ -147,6 +147,15 @@ export function displaySize(p: Page): [number, number] {
   return p.rot % 180 ? [p.h, p.w] : [p.w, p.h];
 }
 
+/** 화면에 그릴 쪽 크기 (실제 픽셀, 정수). 엔진도 폭 W / 쪽 폭 배율로 그려 같은 크기를 낸다:
+ *  그림을 늘이거나 줄이지 않고 1:1 로 놓아야 글자가 흐려지지 않는다. */
+export function pagePixels(p: Page, pxPerPt: number): { w: number; h: number; scale: number } {
+  const [dw, dh] = displaySize(p);
+  const w = Math.max(1, Math.round(dw * pxPerPt));
+  const scale = w / dw;
+  return { w, h: Math.max(1, Math.round(dh * scale)), scale };
+}
+
 const key = (p: Page) => ({ src: p.src, index: p.index, rot: p.rot });
 
 /** 링크 · 주석 · 양식을 읽을 쪽 */
@@ -191,8 +200,8 @@ export interface Api {
   openLink(kind: "licenses" | "github"): Promise<void>;
   launchFiles(): Promise<string[]>;
   pathsExist(paths: string[]): Promise<boolean[]>;
-  /** scale = 1pt 당 실제 픽셀 */
-  pageUrl(page: Page, scale: number): string;
+  /** scale = 1pt 당 실제 픽셀. lcd = 화면에 1:1 로 놓을 그림 (글자를 ClearType 처럼) */
+  pageUrl(page: Page, scale: number, lcd?: boolean): string;
 }
 
 const tauriApi: Api = {
@@ -217,7 +226,7 @@ const tauriApi: Api = {
   launchFiles: () => invoke("launch_files"),
   pathsExist: (paths) => invoke("paths_exist", { paths }),
   // convertFileSrc 는 경로 전체를 인코딩해 '/' 가 '%2F' 가 되므로 앞부분(http://page.localhost/)만 빌려 쓴다
-  pageUrl: (p, scale) => `${pageBase}${p.src}/${p.index}/${p.rot}/${scale}`,
+  pageUrl: (p, scale, lcd) => `${pageBase}${p.src}/${p.index}/${p.rot}/${scale}${lcd ? "/lcd" : ""}`,
 };
 
 const pageBase = isTauri() ? convertFileSrc("", "page") : "";

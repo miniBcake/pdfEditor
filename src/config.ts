@@ -17,7 +17,6 @@ export const config = {
   /** 페이지 정리 화면의 썸네일 긴 변 */
   gridThumbSize: 180,
   /** 그림 품질을 위해 렌더 배율을 이 단위로 반올림한다 (같은 그림을 캐시에서 다시 쓰기 쉽게) */
-  renderScaleStep: 0.25,
   printDpi: 200,
   imageDpis: [96, 150, 200, 300, 600],
   imageDpi: 200,

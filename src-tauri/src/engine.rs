@@ -327,10 +327,19 @@ impl<'a> Docs<'a> {
     }
 
     /// `scale` = 1pt 당 픽셀. 결과는 위에서 아래로 쌓인 BGRA 픽셀.
-    pub fn render(&self, k: PageKey, scale: f32) -> Result<(u32, u32, Vec<u8>), Error> {
+    pub fn render(&self, k: PageKey, scale: f32, lcd: bool) -> Result<(u32, u32, Vec<u8>), Error> {
         let page = self.page(k)?;
-        let bmp = page.render_with_config(&render_config(fit_scale(&page, scale, MAX_VIEW_PIXELS), k.rot))?;
-        Ok((bmp.width() as u32, bmp.height() as u32, bmp.as_raw_bytes()))
+        let mut config = render_config(fit_scale(&page, scale, MAX_VIEW_PIXELS), k.rot);
+        if lcd {
+            // PDFium 은 투명도가 있는 그림에는 LCD 글자를 쓰지 않는다: 불투명(BGRx)으로 그리고 비는 칸을 채운다
+            config = config.set_format(PdfBitmapFormat::BGRx).use_lcd_text_rendering(true);
+        }
+        let bmp = page.render_with_config(&config)?;
+        let mut px = bmp.as_raw_bytes();
+        if lcd {
+            px.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+        }
+        Ok((bmp.width() as u32, bmp.height() as u32, px))
     }
 
     /// 대소문자 구분 없이 찾는다.
@@ -762,10 +771,10 @@ mod tests {
 
         // 렌더: 90도 돌리면 가로세로가 바뀐다
         let k = PageKey { src: oa.src, index: 0, rot: 0 };
-        let (w, h, px) = e.run_blocking(move |d| d.render(k, 0.5)).unwrap();
+        let (w, h, px) = e.run_blocking(move |d| d.render(k, 0.5, false)).unwrap();
         assert_eq!((w, h), (300, 400));
         assert_eq!(px.len(), (w * h * 4) as usize);
-        let (w, h, _) = e.run_blocking(move |d| d.render(PageKey { rot: 90, ..k }, 0.5)).unwrap();
+        let (w, h, _) = e.run_blocking(move |d| d.render(PageKey { rot: 90, ..k }, 0.5, false)).unwrap();
         assert_eq!((w, h), (400, 300));
 
         // 찾기: 대소문자 무시, 위치는 화면 기준 왼쪽 위. 오른쪽으로 돌리면 오른쪽 위.
@@ -1041,13 +1050,13 @@ mod tests {
     }
 
     fn pixel(e: &Engine, k: PageKey, x: f32, y: f32) -> [u8; 3] {
-        let (w, h, px) = e.run_blocking(move |d| d.render(k, 1.0)).unwrap();
+        let (w, h, px) = e.run_blocking(move |d| d.render(k, 1.0, false)).unwrap();
         let i = ((y * h as f32) as usize * w as usize + (x * w as f32) as usize) * 4;
         [px[i + 2], px[i + 1], px[i]]
     }
 
     fn dark(e: &Engine, k: PageKey, [x0, y0, x1, y1]: [f32; 4]) -> usize {
-        let (w, h, px) = e.run_blocking(move |d| d.render(k, 1.0)).unwrap();
+        let (w, h, px) = e.run_blocking(move |d| d.render(k, 1.0, false)).unwrap();
         let (w, h) = (w as f32, h as f32);
         let mut n = 0;
         for y in (y0 * h) as usize..(y1 * h) as usize {
@@ -1172,7 +1181,7 @@ mod tests {
         let f = e.run_blocking(move |d| d.edit(key(f, 0), &again)).unwrap().src;
         assert!(used(f).contains(&"KIVEAA+Arial".to_string()), "{:?}", used(f));
         // 고른 색(빨강)으로 쓰였고, 색을 고르지 않고 다시 고쳐도 그 색이 이어진다
-        let (_, _, px) = e.run_blocking(move |d| d.render(key(f, 0), 1.0)).unwrap();
+        let (_, _, px) = e.run_blocking(move |d| d.render(key(f, 0), 1.0, false)).unwrap();
         assert!(px.chunks_exact(4).any(|p| p[2] > 200 && p[1] < 40 && p[0] < 40), "빨간 글자");
 
         // 고친 쪽을 저장: 새 글은 있고 옛 글은 파일에 남지 않으며, 양식 · 링크는 원래 쪽의 것이 산다. 웹 링크(2번) 하나는 지운다.
@@ -1239,7 +1248,7 @@ mod tests {
         let o = e.run_blocking({ let w = wide.clone(); move |d| d.open(&w, None) }).unwrap();
         assert_eq!(o.sizes, vec![[842.0, 595.0]], "가로 그림은 가로 A4");
         let k = PageKey { src: o.src, index: 0, rot: 0 };
-        let (w, h, px) = e.run_blocking(move |d| d.render(k, 0.2)).unwrap();
+        let (w, h, px) = e.run_blocking(move |d| d.render(k, 0.2, false)).unwrap();
         let mid = ((h / 2 * w + w / 2) * 4) as usize;
         assert!(px[mid + 2] > 200 && px[mid + 1] < 60, "가운데는 빨강 (BGRA): {:?}", &px[mid..mid + 4]);
 
@@ -1270,8 +1279,38 @@ mod tests {
         doc.save(&path).unwrap();
         let e = engine();
         let o = e.run_blocking(move |d| d.open(&path, None)).unwrap();
-        let (_, _, px) = e.run_blocking(move |d| d.render(PageKey { src: o.src, index: 0, rot: 0 }, 1.0)).unwrap();
+        let (_, _, px) = e.run_blocking(move |d| d.render(PageKey { src: o.src, index: 0, rot: 0 }, 1.0, false)).unwrap();
         assert_eq!(&px[..4], &[0, 0, 255, 255], "빨강은 BGRA 로 0,0,255");
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn lcd_text_only_when_asked() {
+        let dir = tmpdir("lcd");
+        let mut doc = lopdf::Document::with_version("1.7");
+        let pages_id = doc.new_object_id();
+        let font = doc.add_object(dictionary! {"Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica"});
+        let content = doc.add_object(Stream::new(dictionary! {}, b"BT /F1 9 Tf 5 40 Td (Sharp text 0123) Tj ET".to_vec()));
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages_id, "Contents" => content,
+            "MediaBox" => vec![0.into(), 0.into(), 100.into(), 100.into()],
+            "Resources" => dictionary! {"Font" => dictionary! {"F1" => font}},
+        });
+        doc.objects.insert(pages_id, Object::Dictionary(dictionary! {"Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1}));
+        let catalog = doc.add_object(dictionary! {"Type" => "Catalog", "Pages" => pages_id});
+        doc.trailer.set("Root", catalog);
+        let path = dir.join("text.pdf");
+        doc.save(&path).unwrap();
+        let e = engine();
+        let o = e.run_blocking(move |d| d.open(&path, None)).unwrap();
+        let k = PageKey { src: o.src, index: 0, rot: 0 };
+        // 글자 가장자리에 빨강 · 파랑이 갈라진 픽셀 = LCD 글자
+        let colored = |px: &[u8]| px.chunks_exact(4).filter(|p| p[0].abs_diff(p[2]) > 40).count();
+        let (_, _, plain) = e.run_blocking(move |d| d.render(k, 1.5, false)).unwrap();
+        let (_, _, lcd) = e.run_blocking(move |d| d.render(k, 1.5, true)).unwrap();
+        assert_eq!(colored(&plain), 0, "인쇄 · 미리보기 그림은 회색 글자");
+        assert!(colored(&lcd) > 20, "화면 그림은 LCD 글자: {}", colored(&lcd));
+        assert!(lcd.chunks_exact(4).all(|p| p[3] == 255), "불투명");
         fs::remove_dir_all(dir).ok();
     }
 
