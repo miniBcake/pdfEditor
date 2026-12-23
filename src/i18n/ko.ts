@@ -48,6 +48,7 @@ export const ko = {
     nextPage: "다음 페이지",
     quit: "끝내기",
     about: "프로그램 정보",
+    defaultApp: "PDF 기본 앱으로 설정",
   },
 
   tooltip: {
@@ -268,6 +269,16 @@ export const ko = {
     passwordSuffix: "_암호",
     unlockedSuffix: "_암호해제",
     smallSuffix: "_작게",
+  },
+
+  defaultApp: {
+    ask: "PDF 파일을 두 번 눌렀을 때 PDF 편집기로 열까요?\n\n'설정하기' 를 누르면 윈도우 설정이 열립니다. 목록에서 .pdf 를 누르고 PDF 편집기를 고르면 됩니다.\n나중에 ☰ 메뉴에서도 바꿀 수 있습니다.",
+    set: "설정하기",
+    never: "다시 묻지 않기",
+    later: "나중에",
+    how: "윈도우 설정에서 .pdf 를 누르고 PDF 편집기를 고르세요",
+    already: "이미 PDF 기본 앱입니다",
+    failed: "윈도우 설정을 열지 못했습니다",
   },
 
   toast: {

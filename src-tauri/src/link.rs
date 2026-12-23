@@ -29,7 +29,7 @@ pub fn open(url: &str) -> Result<(), Error> {
 }
 
 #[cfg(windows)]
-fn shell_open(target: &str) -> Result<(), Error> {
+pub(crate) fn shell_open(target: &str) -> Result<(), Error> {
     #[link(name = "shell32")]
     unsafe extern "system" {
         fn ShellExecuteW(hwnd: isize, verb: *const u16, file: *const u16, args: *const u16, dir: *const u16, show: i32) -> isize;
@@ -42,7 +42,7 @@ fn shell_open(target: &str) -> Result<(), Error> {
 }
 
 #[cfg(not(windows))]
-fn shell_open(_: &str) -> Result<(), Error> {
+pub(crate) fn shell_open(_: &str) -> Result<(), Error> {
     Err(Error::Blocked)
 }
 

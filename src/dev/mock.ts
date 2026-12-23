@@ -11,6 +11,7 @@ export const mockPlatform: Platform = {
   pickFolder: async () => "예시",
   confirmUnsaved: async (name) => (window.confirm(`${name} 저장할까요?`) ? "save" : "discard"),
   confirm: async (text) => window.confirm(text),
+  offerDefaultApp: async () => window.confirm("PDF 기본 앱으로 설정할까요?"),
   error: async (text, detail) => window.alert(`${text}\n${detail ?? ""}`),
   getRecent: async () => recent,
   setRecent: async (p) => {
@@ -139,6 +140,11 @@ export const mockApi: Api = {
   },
   async launchFiles() {
     return new URLSearchParams(location.search).get("doc") === "2" ? ["예시\\a-report.pdf", "예시\\b-contract.pdf"] : new URLSearchParams(location.search).has("doc") ? ["예시\\a-report.pdf"] : [];
+  },
+  // ?default 를 붙이면 아직 기본 앱이 아닌 것처럼
+  defaultApp: async () => (new URLSearchParams(location.search).has("default") ? false : null),
+  async openDefaultApps() {
+    console.info("openDefaultApps");
   },
   async pathsExist(paths) {
     return paths.map(() => true);

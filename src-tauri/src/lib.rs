@@ -1,4 +1,5 @@
 mod assemble;
+mod defaults;
 mod edit;
 mod engine;
 mod font;
@@ -158,6 +159,18 @@ fn open_link(app: tauri::AppHandle, kind: String) -> Result<(), Error> {
     Ok(())
 }
 
+/// PDF 기본 앱이 이 앱인지. 설치된 앱이 아니면 null.
+#[tauri::command]
+async fn default_app() -> Result<Option<bool>, Error> {
+    background(|| Ok(defaults::is_default())).await
+}
+
+/// 윈도우의 기본 앱 설정에서 이 앱 화면을 연다.
+#[tauri::command]
+fn open_default_apps() -> Result<(), Error> {
+    defaults::open_settings()
+}
+
 /// 연결 프로그램으로 열었을 때 넘어온 파일들.
 #[tauri::command]
 fn launch_files() -> Vec<String> {
@@ -241,7 +254,9 @@ pub fn run() {
             read_picture,
             paths_exist,
             launch_files,
-            open_link
+            open_link,
+            default_app,
+            open_default_apps
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

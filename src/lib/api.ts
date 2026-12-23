@@ -199,6 +199,10 @@ export interface Api {
   /** 정보 창: 설치 폴더의 licenses 폴더 또는 GitHub 저장소 */
   openLink(kind: "licenses" | "github"): Promise<void>;
   launchFiles(): Promise<string[]>;
+  /** PDF 기본 앱이 이 앱인지. 설치된 앱이 아니면 null */
+  defaultApp(): Promise<boolean | null>;
+  /** 윈도우의 기본 앱 설정 화면 */
+  openDefaultApps(): Promise<void>;
   pathsExist(paths: string[]): Promise<boolean[]>;
   /** scale = 1pt 당 실제 픽셀. lcd = 화면에 1:1 로 놓을 그림 (글자를 ClearType 처럼) */
   pageUrl(page: Page, scale: number, lcd?: boolean): string;
@@ -224,6 +228,8 @@ const tauriApi: Api = {
   version: () => getVersion(),
   openLink: (kind) => invoke("open_link", { kind }),
   launchFiles: () => invoke("launch_files"),
+  defaultApp: () => invoke("default_app"),
+  openDefaultApps: () => invoke("open_default_apps"),
   pathsExist: (paths) => invoke("paths_exist", { paths }),
   // convertFileSrc 는 경로 전체를 인코딩해 '/' 가 '%2F' 가 되므로 앞부분(http://page.localhost/)만 빌려 쓴다
   pageUrl: (p, scale, lcd) => `${pageBase}${p.src}/${p.index}/${p.rot}/${scale}${lcd ? "/lcd" : ""}`,

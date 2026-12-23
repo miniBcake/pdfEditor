@@ -19,6 +19,8 @@ export interface Platform {
   pickFolder(title: string, defaultPath?: string): Promise<string | null>;
   confirmUnsaved(name: string): Promise<"save" | "discard" | "cancel">;
   confirm(text: string): Promise<boolean>;
+  /** PDF 기본 앱으로 설정할지 묻는다. '다시 묻지 않기' 를 고른 뒤로는 묻지 않고 false */
+  offerDefaultApp(): Promise<boolean>;
   error(text: string, detail?: string): Promise<void>;
   getRecent(): Promise<string[]>;
   setRecent(paths: string[]): Promise<void>;
@@ -62,6 +64,14 @@ const tauriPlatform: Platform = {
     return r === t.dialog.save || r === "Yes" ? "save" : r === t.dialog.discard || r === "No" ? "discard" : "cancel";
   },
   confirm: (text) => ask(text, { title: t.appName, kind: "warning" }),
+  async offerDefaultApp() {
+    const s = await store();
+    if ((await s.get<boolean>("askDefaultApp")) === false) return false;
+    const d = t.defaultApp;
+    const r = await message(d.ask, { title: t.appName, kind: "info", buttons: { yes: d.set, no: d.never, cancel: d.later } });
+    if (r === d.never || r === "No") await s.set("askDefaultApp", false);
+    return r === d.set || r === "Yes";
+  },
   async error(text, detail) {
     await message(detail ? `${text}\n\n${detail}` : text, { title: t.error.title, kind: "error" });
   },

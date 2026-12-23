@@ -5,6 +5,7 @@ import {
   ArrowUpToLine,
   BookmarkPlus,
   Copy,
+  FileCheck,
   FileOutput,
   FilePlus2,
   FileType,
@@ -172,6 +173,14 @@ export default function App() {
       setToast((x) => (x === text ? null : x));
     }
   };
+
+  // ── 기본 앱 ──
+  const openDefaultApps = () =>
+    api.openDefaultApps().then(
+      () => notify(t.defaultApp.how),
+      (e) => platform.error(t.defaultApp.failed, errorText(e)),
+    );
+  const setDefaultApp = async () => ((await api.defaultApp().catch(() => null)) ? notify(t.defaultApp.already) : openDefaultApps());
 
   // ── 편집 적용 ──
   const noHits = (f: FindState): FindState => ({ ...f, hits: [], index: -1, query: "" });
@@ -675,6 +684,7 @@ export default function App() {
       item("fitPage", a.fitPage),
       item("actualSize", a.actualSize),
       "-",
+      { label: a.defaultApp, icon: FileCheck, onSelect: () => void setDefaultApp() },
       { label: a.about, icon: Info, onSelect: () => setSheet("about") },
       { label: a.quit, icon: LogOut, onSelect: () => platform.close() },
     ];
@@ -741,8 +751,8 @@ export default function App() {
     else if (tool && tool !== "select") chooseTool("select");
     else setSelected(new Set());
   };
-  const latest = useRef({ openPaths, addPaths, closeAll, run, hasDoc, escape, overlay: false });
-  latest.current = { openPaths, addPaths, closeAll, run, hasDoc, escape, overlay: !!(prompt || menu || sheet) };
+  const latest = useRef({ openDefaultApps, openPaths, addPaths, closeAll, run, hasDoc, escape, overlay: false });
+  latest.current = { openDefaultApps, openPaths, addPaths, closeAll, run, hasDoc, escape, overlay: !!(prompt || menu || sheet) };
 
   useEffect(() => {
     platform.onFileDrop((e) => {
@@ -804,7 +814,12 @@ export default function App() {
       .officeApps()
       .then((apps) => (setOffice(apps), setOfficeApps(apps)), () => {})
       .then(() => api.launchFiles())
-      .then((files) => (files.length ? latest.current.openPaths(files) : undefined));
+      .then((files) => (files.length ? latest.current.openPaths(files) : undefined))
+      // 파일을 다 연 뒤에 묻는다
+      .then(async () => {
+        if ((await api.defaultApp()) === false && (await platform.offerDefaultApp())) await latest.current.openDefaultApps();
+      })
+      .catch(() => {}); // 못 물어봐도 쓰는 데 지장이 없다
     return () => {
       window.removeEventListener("keydown", keydown);
       window.removeEventListener("contextmenu", noMenu);
